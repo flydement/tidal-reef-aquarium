@@ -133,6 +133,8 @@
     document.querySelectorAll('.tab-pane').forEach(pane => {
       pane.classList.toggle('active', pane.dataset.pane === tabName);
     });
+    const drawerScroll = document.querySelector('.drawer-scroll');
+    if (drawerScroll) drawerScroll.scrollTop = 0;
     if (tabName === 'ecology') {
       renderEcologyPane(true);
     } else if (tabName === 'species') {
@@ -893,12 +895,19 @@
       }
     });
 
-    // Track touch inside Ecology pane to avoid DOM rebuild mid-scroll on mobile
-    const ecoPane = $('paneEcology');
-    if (ecoPane) {
-      ecoPane.addEventListener('touchstart', () => { ui.isTouchingEcology = true; }, { passive: true });
-      ecoPane.addEventListener('touchend', () => { setTimeout(() => { ui.isTouchingEcology = false; }, 400); }, { passive: true });
-      ecoPane.addEventListener('touchcancel', () => { ui.isTouchingEcology = false; }, { passive: true });
+    // Track touch & momentum scroll inside drawer to prevent background Ecology DOM rebuild from jumping scroll
+    const drawerScroll = document.querySelector('.drawer-scroll');
+    let drawerScrollIdle = null;
+    const pauseEcoRebuild = (delayMs) => {
+      ui.isTouchingEcology = true;
+      clearTimeout(drawerScrollIdle);
+      drawerScrollIdle = setTimeout(() => { ui.isTouchingEcology = false; }, delayMs || 650);
+    };
+    if (drawerScroll) {
+      drawerScroll.addEventListener('touchstart', () => { ui.isTouchingEcology = true; clearTimeout(drawerScrollIdle); }, { passive: true });
+      drawerScroll.addEventListener('touchend', () => pauseEcoRebuild(700), { passive: true });
+      drawerScroll.addEventListener('touchcancel', () => pauseEcoRebuild(300), { passive: true });
+      drawerScroll.addEventListener('scroll', () => pauseEcoRebuild(650), { passive: true });
     }
 
     // Desktop & Mobile Tabs
