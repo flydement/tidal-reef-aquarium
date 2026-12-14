@@ -1,0 +1,434 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <meta name="description" content="潮汐海缸是一款兼容电脑与手机的真实海水生态缸模拟小游戏。调节水温盐度造浪、刮藻换水、自由造景，观察16种海洋生物的自然共生、领地竞争与食物链演化。" />
+  <meta name="theme-color" id="metaThemeColor" content="#efeae0" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="default" />
+  <meta property="og:title" content="潮汐海缸 · Tidal Reef Aquarium" />
+  <meta property="og:description" content="真实海水生态缸模拟：调温控盐、造景养水，看海洋生物共生、清洁站、领地博弈与群落演化。" />
+  <meta property="og:type" content="website" />
+  <link rel="icon" href="favicon.svg" type="image/svg+xml" />
+  <link rel="manifest" href="manifest.webmanifest" />
+  <title>潮汐海缸 · Tidal Reef Aquarium</title>
+  <link rel="stylesheet" href="styles/main.css" />
+</head>
+<body data-room="light" data-active-tab="care">
+  <div class="app-shell" id="appShell">
+    <header class="topbar" id="topbar">
+      <div class="brand">
+        <span class="brand-mark" aria-hidden="true">
+          <svg viewBox="0 0 36 36" width="28" height="28">
+            <rect x="2" y="5" width="32" height="26" rx="5" fill="#134e6f" />
+            <path d="M4 13 Q12 10 18 13 T32 13" fill="none" stroke="#8ce0e6" stroke-width="1.6" />
+            <ellipse cx="18" cy="21" rx="7" ry="4.5" fill="#f27d42" />
+            <path d="M24 21 L28 17.5 L27.5 24.5 Z" fill="#f27d42" />
+            <path d="M16 16.8 C17 20 17 22 16 25.2" stroke="#fff7ef" stroke-width="2" fill="none" />
+            <circle cx="14" cy="20" r="1" fill="#0d1b26" />
+          </svg>
+        </span>
+        <div class="brand-text">
+          <h1>潮汐海缸</h1>
+          <p id="biotopeSubtitle">浅海珊瑚礁 · 微型海水生态模拟</p>
+        </div>
+      </div>
+
+      <div class="topbar-actions">
+        <button id="shellBadge" class="chip-btn shell-chip" type="button" title="贝壳币可用于引入生物与造景，完成每日委托或点击健康鱼儿即可获得">
+          <span aria-hidden="true">🐚</span>
+          <strong id="shellCount">220</strong>
+        </button>
+        <button id="btnSpeed" class="chip-btn" type="button" title="切换生态模拟流速 (快捷键 Space 暂停)">⏱️ <span id="speedLabel">1×</span></button>
+        <button id="btnRoomTheme" class="chip-btn" type="button" title="切换房间日/夜背景灯光 (快捷键 L)">🌙 夜间观缸</button>
+        <button id="btnPhoto" class="chip-btn" type="button" title="生成海缸明信片留影 (快捷键 P)">📷 留影</button>
+        <button id="btnSound" class="chip-btn" type="button" aria-pressed="true" title="开关水声与交互音效 (快捷键 M)">🔊</button>
+        <button id="btnCodex" class="chip-btn" type="button" title="海洋生物图鉴与生态徽章 (快捷键 C)">📖 <span id="codexCount">0</span>/16</button>
+        <button id="btnSettings" class="chip-btn" type="button" title="沙盒开关、存档导入导出与帮助">⚙️</button>
+        <button id="btnZen" class="chip-btn primary-chip" type="button" title="隐藏界面纯粹观缸 (快捷键 Z)">✨ 观赏</button>
+      </div>
+    </header>
+
+    <main class="studio-layout">
+      <!-- Left / Top Stage Column -->
+      <section class="tank-column" aria-label="海缸观察区">
+        <div class="tank-frame-wrap">
+          <div class="tank-stage" id="tankStage">
+            <canvas id="tankCanvas" width="960" height="600" aria-label="海水生态缸交互画布"></canvas>
+
+            <div id="toolBanner" class="floating-banner hidden" role="status" aria-live="polite">
+              <span id="toolBannerText">提示信息</span>
+              <button id="btnToolDone" class="mini-btn" type="button">完成</button>
+            </div>
+
+            <div id="creatureInspector" class="inspector-card hidden" role="region" aria-label="生物个体详情">
+              <div class="insp-head">
+                <div>
+                  <strong id="inspName">公子小丑鱼</strong>
+                  <span id="inspSpecies" class="insp-sub">Amphiprion ocellaris</span>
+                </div>
+                <button id="btnInspClose" class="icon-close" type="button" aria-label="关闭生物详情">✕</button>
+              </div>
+              <div class="insp-badges" id="inspBadges"></div>
+              <div class="insp-bars">
+                <div class="bar-row">
+                  <span>饱食</span>
+                  <div class="meter"><i id="inspHungerBar" style="width: 80%"></i></div>
+                  <em id="inspHungerVal">80%</em>
+                </div>
+                <div class="bar-row">
+                  <span>舒适</span>
+                  <div class="meter"><i id="inspComfortBar" style="width: 90%"></i></div>
+                  <em id="inspComfortVal">90%</em>
+                </div>
+                <div class="bar-row">
+                  <span>健康</span>
+                  <div class="meter"><i id="inspHealthBar" style="width: 96%"></i></div>
+                  <em id="inspHealthVal">96%</em>
+                </div>
+              </div>
+              <p class="insp-note" id="inspNote">正在海葵触须间巡游</p>
+              <div class="insp-actions">
+                <button id="btnInspFeed" class="mini-btn accent" type="button">🪱 喂食</button>
+                <button id="btnInspRename" class="mini-btn" type="button">✏️ 命名</button>
+                <button id="btnInspMove" class="mini-btn" type="button">🔀 移缸</button>
+                <button id="btnInspRelease" class="mini-btn danger" type="button">🌊 放归</button>
+              </div>
+            </div>
+
+            <div id="hardscapeInspector" class="floating-banner inspector-bar hidden" role="region" aria-label="造景详情">
+              <span id="hardscapeInspText">多孔活石 · 庇护 +2</span>
+              <div class="banner-actions">
+                <button id="btnFlipHardscape" class="mini-btn" type="button">↔️ 镜像</button>
+                <button id="btnRemoveHardscape" class="mini-btn danger" type="button">🗑️ 收起</button>
+                <button id="btnCloseHardscapeInsp" class="mini-btn" type="button">✕</button>
+              </div>
+            </div>
+
+            <div id="tankToast" class="tank-toast hidden" role="status" aria-live="polite"></div>
+            <button id="btnExitZen" class="exit-zen hidden" type="button">退出纯粹观赏 (Esc)</button>
+          </div>
+          <div class="tank-plinth" aria-hidden="true"></div>
+        </div>
+
+        <!-- Compact Water Telemetry Strip -->
+        <div class="telemetry-strip" aria-label="实时水质监测数据">
+          <div class="tele-item" id="teleWater" title="水分蒸发会浓缩海水盐度，可用「淡水补水」补充纯水">
+            <span class="tele-k">水位</span>
+            <strong class="tele-v" id="valWaterLevel">100%</strong>
+          </div>
+          <div class="tele-item" id="teleTemp" title="水温由恒温棒控制，不同生物有各自适宜温区">
+            <span class="tele-k">水温</span>
+            <strong class="tele-v" id="valTemp">25.5°C</strong>
+          </div>
+          <div class="tele-item" id="teleSalinity" title="标准礁岩比重 1.023–1.026；蒸发过高时需补淡水">
+            <span class="tele-k">比重</span>
+            <strong class="tele-v" id="valSalinity">1.025</strong>
+          </div>
+          <div class="tele-item" id="teleAmmonia" title="残饵分解产生氨氮，多孔活石与蛋分可将其硝化">
+            <span class="tele-k">氨氮</span>
+            <strong class="tele-v" id="valAmmonia">0.00</strong>
+          </div>
+          <div class="tele-item" id="teleNitrate" title="硝酸盐会滋生缸壁绿藻，巨藻与换水可降低浓度">
+            <span class="tele-k">硝酸盐</span>
+            <strong class="tele-v" id="valNitrate">4.0</strong>
+          </div>
+          <div class="tele-item" id="telePh" title="珊瑚砂与活石可稳定海水 pH 在 8.0–8.3">
+            <span class="tele-k">pH</span>
+            <strong class="tele-v" id="valPh">8.2</strong>
+          </div>
+          <div class="tele-item tele-harmony" id="teleHarmony" title="综合水质、温盐适配、庇护洞穴与生物平衡">
+            <span class="tele-k">生态指数</span>
+            <strong class="tele-v" id="valHarmony">94</strong>
+          </div>
+        </div>
+
+        <!-- Tank Slot Bar + Live Ecology Ticker -->
+        <div class="stage-footer">
+          <div class="slot-tabs" id="slotTabs" role="group" aria-label="切换海缸槽位"></div>
+          <div class="ticker-box" title="最近一条生态观察动态">
+            <span class="ticker-dot" aria-hidden="true"></span>
+            <span id="liveTickerText">微风轻拂水面，海缸生态正在平稳呼吸……</span>
+          </div>
+        </div>
+
+        <!-- Mobile-only 4-tab bar -->
+        <nav class="mobile-tabbar" id="mobileTabbar" aria-label="移动端功能切换">
+          <button class="mtab active" id="mtabCare" data-tab="care" type="button">💦 养护</button>
+          <button class="mtab" id="mtabSpecies" data-tab="species" type="button">🐠 生物</button>
+          <button class="mtab" id="mtabScenery" data-tab="scenery" type="button">🪨 造景</button>
+          <button class="mtab" id="mtabEcology" data-tab="ecology" type="button">🌿 生态</button>
+        </nav>
+      </section>
+
+      <!-- Right / Bottom Control Drawer -->
+      <aside class="control-drawer" aria-label="海缸养护与生态控制台">
+        <nav class="desktop-tabbar" id="desktopTabbar" aria-label="功能分区">
+          <button class="dtab active" id="dtabCare" data-tab="care" type="button">日常养护</button>
+          <button class="dtab" id="dtabSpecies" data-tab="species" type="button">引入生物</button>
+          <button class="dtab" id="dtabScenery" data-tab="scenery" type="button">环境造景</button>
+          <button class="dtab" id="dtabEcology" data-tab="ecology" type="button">生态监测</button>
+        </nav>
+
+        <div class="drawer-scroll">
+          <!-- PANE 1: CARE & HARDWARE -->
+          <section class="tab-pane active" id="paneCare" data-pane="care">
+            <div class="panel-group">
+              <div class="panel-head">
+                <h2>交互工具</h2>
+                <span class="panel-hint">选择后在海缸内点击或拖动</span>
+              </div>
+              <div class="tool-grid">
+                <button id="toolObserve" class="tool-btn active" type="button" data-tool="observe">
+                  <span class="tool-ico">👆</span>
+                  <span class="tool-txt"><strong>观察互动</strong><small>点选生物/敲玻璃</small></span>
+                </button>
+                <button id="toolFeed" class="tool-btn" type="button" data-tool="feed">
+                  <span class="tool-ico">🪱</span>
+                  <span class="tool-txt"><strong>定点投喂</strong><small>精准投给慢食生物</small></span>
+                </button>
+                <button id="toolScrape" class="tool-btn" type="button" data-tool="scrape">
+                  <span class="tool-ico">🧽</span>
+                  <span class="tool-txt"><strong>磁力刮藻</strong><small>擦除缸壁藻斑</small></span>
+                </button>
+                <button id="toolTopOff" class="tool-btn" type="button" data-tool="topoff">
+                  <span class="tool-ico">💧</span>
+                  <span class="tool-txt"><strong>淡水补水</strong><small>补充蒸发纯水</small></span>
+                </button>
+              </div>
+            </div>
+
+            <div class="panel-group">
+              <div class="panel-head">
+                <h2>饵料罐</h2>
+                <button id="btnSprinkleFood" class="inline-action" type="button">✨ 撒一把饵料</button>
+              </div>
+              <div class="food-grid" id="foodSelector"></div>
+            </div>
+
+            <div class="panel-group">
+              <div class="panel-head">
+                <h2>换水与蛋白分离器</h2>
+              </div>
+              <div class="maint-actions">
+                <button id="btnWaterChange" class="action-btn" type="button">
+                  <span>🪣 虹吸换水 35%</span>
+                  <small>吸除底砂残饵，降低氨氮与硝酸盐</small>
+                </button>
+                <div class="skimmer-box">
+                  <div class="skimmer-top">
+                    <span>🫧 蛋白分离器</span>
+                    <button id="btnSkimmerToggle" class="toggle-pill on" type="button">运转中</button>
+                  </div>
+                  <div class="skimmer-cup-row">
+                    <span>废液杯负载</span>
+                    <div class="meter slim"><i id="skimmerCupBar" style="width: 12%"></i></div>
+                    <em id="skimmerCupText">12%</em>
+                    <button id="btnCleanSkimmer" class="mini-btn" type="button">倒空清洗</button>
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <div class="panel-group">
+              <div class="panel-head">
+                <h2>光照、温控与造浪</h2>
+              </div>
+              <div class="seg-label">光谱模式</div>
+              <div class="chip-row" id="lightSelector">
+                <button id="lightDay" class="seg-btn active" type="button" data-light="day">☀️ 日光</button>
+                <button id="lightActinic" class="seg-btn" type="button" data-light="actinic">💠 珊瑚蓝光</button>
+                <button id="lightSunset" class="seg-btn" type="button" data-light="sunset">🌅 黄昏</button>
+                <button id="lightMoon" class="seg-btn" type="button" data-light="moonlight">🌙 月夜</button>
+                <button id="lightOff" class="seg-btn" type="button" data-light="off">🌑 熄灯</button>
+              </div>
+
+              <div class="slider-block">
+                <div class="slider-head">
+                  <label for="sliderTemp">恒温棒设定</label>
+                  <strong id="labelTargetTemp">25.5°C</strong>
+                </div>
+                <input id="sliderTemp" type="range" min="10" max="30" step="0.5" value="25.5" />
+                <div class="slider-scale"><span>10°C 深海</span><span>20°C 温带</span><span>30°C 热带</span></div>
+              </div>
+
+              <div class="seg-label">造浪水流档位</div>
+              <div class="chip-row" id="flowSelector">
+                <button id="flow0" class="seg-btn" type="button" data-flow="0">0 静水</button>
+                <button id="flow1" class="seg-btn" type="button" data-flow="1">1 缓流</button>
+                <button id="flow2" class="seg-btn active" type="button" data-flow="2">2 潮汐</button>
+                <button id="flow3" class="seg-btn" type="button" data-flow="3">3 涌浪</button>
+              </div>
+            </div>
+          </section>
+
+          <!-- PANE 2: SPECIES CATALOG -->
+          <section class="tab-pane" id="paneSpecies" data-pane="species">
+            <div class="panel-group">
+              <div class="panel-head">
+                <h2>生态群落名录</h2>
+                <span class="panel-hint" id="tankCapacityInfo">生物 0/18 · 洞穴 0</span>
+              </div>
+              <div class="chip-row filter-row" id="guildFilters">
+                <button id="filterAll" class="seg-btn active" type="button" data-guild="all">全部</button>
+                <button id="filterSessile" class="seg-btn" type="button" data-guild="sessile">固着宿主</button>
+                <button id="filterCommunity" class="seg-btn" type="button" data-guild="community">群落清洁</button>
+                <button id="filterTerritorial" class="seg-btn" type="button" data-guild="territorial">领地竞争</button>
+                <button id="filterPredator" class="seg-btn" type="button" data-guild="predator">掠食深海</button>
+              </div>
+            </div>
+            <div class="species-list" id="speciesCatalog"></div>
+          </section>
+
+          <!-- PANE 3: SCENERY & BIOTOPES -->
+          <section class="tab-pane" id="paneScenery" data-pane="scenery">
+            <div class="panel-group">
+              <div class="panel-head">
+                <h2>一键生态环境预设</h2>
+                <span class="panel-hint">自动配置温盐流光与底砂</span>
+              </div>
+              <div class="biotope-grid" id="biotopePresets"></div>
+            </div>
+
+            <div class="panel-group">
+              <div class="panel-head">
+                <h2>底砂铺设</h2>
+              </div>
+              <div class="substrate-grid" id="substrateSelector"></div>
+            </div>
+
+            <div class="panel-group">
+              <div class="panel-head">
+                <h2>硬景观与庇护洞穴</h2>
+                <button id="btnToggleSceneryDrag" class="inline-action" type="button">✋ 拖拽造景位置</button>
+              </div>
+              <div class="hardscape-list" id="hardscapeCatalog"></div>
+            </div>
+          </section>
+
+          <!-- PANE 4: ECOLOGY MONITOR & QUESTS -->
+          <section class="tab-pane" id="paneEcology" data-pane="ecology">
+            <div class="panel-group">
+              <div class="panel-head">
+                <h2>每日养护委托</h2>
+                <span class="panel-hint">完成可领贝壳币 🐚</span>
+              </div>
+              <div class="quest-list" id="questList"></div>
+            </div>
+
+            <div class="panel-group">
+              <div class="panel-head">
+                <h2>缸内生态关系诊断</h2>
+              </div>
+              <div class="eco-breakdown" id="ecoBreakdown"></div>
+            </div>
+
+            <div class="panel-group">
+              <div class="panel-head">
+                <h2>实时生态观察日志</h2>
+              </div>
+              <ul class="eco-log" id="ecologyLogList"></ul>
+            </div>
+          </section>
+        </div>
+      </aside>
+    </main>
+  </div>
+
+  <!-- CODEX MODAL -->
+  <div class="modal-backdrop hidden" id="codexModal" role="dialog" aria-modal="true" aria-labelledby="codexTitle">
+    <div class="modal-sheet wide-sheet">
+      <div class="modal-head">
+        <div>
+          <h2 id="codexTitle">海洋生态图鉴与徽章</h2>
+          <p class="modal-sub">引入或观察到对应生态现象即可永久收录</p>
+        </div>
+        <button id="btnCloseCodex" class="icon-close" type="button" aria-label="关闭图鉴">✕</button>
+      </div>
+      <div class="modal-tabs">
+        <button id="codexTabSpecies" class="seg-btn active" type="button">海洋生物 (<span id="codexSpeciesProgress">0/16</span>)</button>
+        <button id="codexTabBadges" class="seg-btn" type="button">生态徽章 (<span id="codexBadgeProgress">0/8</span>)</button>
+      </div>
+      <div class="modal-body" id="codexBody"></div>
+    </div>
+  </div>
+
+  <!-- SETTINGS & SAVE MODAL -->
+  <div class="modal-backdrop hidden" id="saveModal" role="dialog" aria-modal="true" aria-labelledby="saveTitle">
+    <div class="modal-sheet">
+      <div class="modal-head">
+        <div>
+          <h2 id="saveTitle">缸房设置与存档管理</h2>
+          <p class="modal-sub">所有进度自动保存在本地浏览器中</p>
+        </div>
+        <button id="btnCloseSave" class="icon-close" type="button" aria-label="关闭设置">✕</button>
+      </div>
+      <div class="modal-body save-body">
+        <div class="setting-row">
+          <div>
+            <strong>自由造景沙盒模式</strong>
+            <p>开启后引入生物与放置造景不消耗贝壳币，适合自由实验极端生态</p>
+          </div>
+          <button id="btnSandboxToggle" class="toggle-pill" type="button">已关闭</button>
+        </div>
+
+        <div class="setting-row">
+          <div>
+            <strong>环境白噪音水声</strong>
+            <p>轻柔的蛋白分离器气泡与潮汐水流底噪</p>
+          </div>
+          <button id="btnAmbientToggle" class="toggle-pill on" type="button">已开启</button>
+        </div>
+
+        <div class="setting-actions">
+          <button id="btnExportSave" class="action-btn" type="button">📤 导出 JSON 存档</button>
+          <button id="btnImportSave" class="action-btn" type="button">📥 导入 JSON 存档</button>
+          <input id="fileImportInput" type="file" accept="application/json" hidden />
+          <button id="btnResetTank" class="action-btn danger" type="button">🔄 重置当前海缸</button>
+        </div>
+
+        <div class="shortcut-box">
+          <h3>桌面端快捷键</h3>
+          <div class="shortcut-grid">
+            <span><kbd>Space</kbd> 暂停 / 恢复</span>
+            <span><kbd>1</kbd>–<kbd>4</kbd> 切换工具</span>
+            <span><kbd>F</kbd> 撒一把饵料</span>
+            <span><kbd>L</kbd> 日/夜房间</span>
+            <span><kbd>C</kbd> 海洋图鉴</span>
+            <span><kbd>Z</kbd> 纯粹观赏</span>
+            <span><kbd>P</kbd> 明信片留影</span>
+            <span><kbd>Esc</kbd> 关闭浮层</span>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- SNAPSHOT POSTCARD MODAL -->
+  <div class="modal-backdrop hidden" id="photoModal" role="dialog" aria-modal="true" aria-labelledby="photoTitle">
+    <div class="modal-sheet">
+      <div class="modal-head">
+        <div>
+          <h2 id="photoTitle">海缸留影明信片</h2>
+          <p class="modal-sub">记录此刻的潮汐与生物状态</p>
+        </div>
+        <button id="btnClosePhoto" class="icon-close" type="button" aria-label="关闭留影窗口">✕</button>
+      </div>
+      <div class="modal-body photo-body">
+        <img id="photoPreviewImg" alt="海缸快照预览" />
+        <div class="photo-actions">
+          <button id="btnDownloadPhoto" class="chip-btn primary-chip" type="button">⬇️ 保存高清 PNG</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script src="js/data.js"></script>
+  <script src="js/audio.js"></script>
+  <script src="js/ecology.js"></script>
+  <script src="js/renderer.js"></script>
+  <script src="js/store.js"></script>
+  <script src="js/app.js"></script>
+</body>
+</html>

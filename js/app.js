@@ -1,0 +1,1155 @@
+(function (global) {
+  'use strict';
+
+  const D = global.AquariumData;
+  const E = global.AquariumEcology;
+
+  const store = new global.GameStore();
+  const sound = new global.SoundEngine();
+  let renderer = null;
+
+  // UI Runtime State
+  const ui = {
+    activeTab: 'care',
+    activeTool: 'observe', // 'observe' | 'feed' | 'scrape' | 'topoff' | 'scenery'
+    selectedFood: 'brine_shrimp',
+    guildFilter: 'all',
+    selectedCreatureId: null,
+    selectedHardscapeId: null,
+    draggingItem: null, // { kind: 'hardscape'|'sessile', id, ox, oy }
+    pointerDown: false,
+    codexTab: 'species',
+    lastPhotoUrl: '',
+    toastTimer: null,
+    uiSyncTimer: 0
+  };
+
+  function $(id) {
+    return document.getElementById(id);
+  }
+
+  function showToast(msg) {
+    const el = $('tankToast');
+    if (!el) return;
+    el.textContent = msg;
+    el.classList.remove('hidden');
+    clearTimeout(ui.toastTimer);
+    ui.toastTimer = setTimeout(() => {
+      el.classList.add('hidden');
+    }, 2600);
+  }
+
+  function applyRoomTheme() {
+    const theme = store.state.roomTheme === 'dim' ? 'dim' : 'light';
+    document.body.setAttribute('data-room', theme);
+    const btn = $('btnRoomTheme');
+    if (btn) {
+      btn.textContent = theme === 'dim' ? '☀️ 日间室内' : '🌙 夜间观缸';
+    }
+    const meta = $('metaThemeColor');
+    if (meta) {
+      meta.setAttribute('content', theme === 'dim' ? '#0c1821' : '#efeae0');
+    }
+  }
+
+  function switchTab(tabName) {
+    ui.activeTab = tabName;
+    document.body.setAttribute('data-active-tab', tabName);
+    document.querySelectorAll('.dtab, .mtab').forEach(btn => {
+      btn.classList.toggle('active', btn.dataset.tab === tabName);
+    });
+    document.querySelectorAll('.tab-pane').forEach(pane => {
+      pane.classList.toggle('active', pane.dataset.pane === tabName);
+    });
+  }
+
+  function setTool(toolName) {
+    ui.activeTool = toolName;
+    if (toolName !== 'observe') {
+      ui.selectedCreatureId = null;
+      $('creatureInspector').classList.add('hidden');
+    }
+    if (toolName !== 'scenery') {
+      ui.selectedHardscapeId = null;
+      $('hardscapeInspector').classList.add('hidden');
+    }
+
+    document.querySelectorAll('.tool-btn').forEach(b => {
+      b.classList.toggle('active', b.dataset.tool === toolName);
+    });
+    const sceneryBtn = $('btnToggleSceneryDrag');
+    if (sceneryBtn) {
+      sceneryBtn.classList.toggle('active', toolName === 'scenery');
+      sceneryBtn.textContent = toolName === 'scenery' ? '✅ 退出造景拖拽' : '✋ 拖拽造景位置';
+    }
+
+    const banner = $('toolBanner');
+    const bannerTxt = $('toolBannerText');
+    const canvas = $('tankCanvas');
+    if (toolName === 'observe') {
+      banner.classList.add('hidden');
+      canvas.style.cursor = 'pointer';
+    } else {
+      banner.classList.remove('hidden');
+      if (toolName === 'feed') {
+        const food = D.getFood(ui.selectedFood);
+        bannerTxt.textContent = `🪱 定点投喂（${food.name}）：点击水中投饵`;
+        canvas.style.cursor = 'crosshair';
+      } else if (toolName === 'scrape') {
+        bannerTxt.textContent = '🧽 磁力刮藻：按住拖动擦除绿藻';
+        canvas.style.cursor = 'grab';
+      } else if (toolName === 'topoff') {
+        bannerTxt.textContent = '💧 淡水补水：按住倾倒 RO 纯水';
+        canvas.style.cursor = 'cell';
+      } else if (toolName === 'scenery') {
+        bannerTxt.textContent = '🪨 造景模式：拖拽石材或珊瑚海葵';
+        canvas.style.cursor = 'move';
+      }
+    }
+  }
+
+  function renderSlotTabs() {
+    const container = $('slotTabs');
+    container.innerHTML = '';
+    store.state.tanks.forEach((tank, idx) => {
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.id = 'slotBtn' + idx;
+      btn.className = 'slot-btn' + (store.state.activeSlot === idx ? ' active' : '');
+      btn.textContent = tank.name;
+      btn.addEventListener('click', () => {
+        store.state.activeSlot = idx;
+        ui.selectedCreatureId = null;
+        ui.selectedHardscapeId = null;
+        $('creatureInspector').classList.add('hidden');
+        $('hardscapeInspector').classList.add('hidden');
+        renderer._cachedSubId = null;
+        syncAllUI();
+        store.save();
+      });
+      container.appendChild(btn);
+    });
+  }
+
+  function renderFoodSelector() {
+    const box = $('foodSelector');
+    box.innerHTML = '';
+    D.FOODS.forEach(f => {
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.id = 'food_' + f.id;
+      btn.className = 'food-card' + (ui.selectedFood === f.id ? ' active' : '');
+      btn.title = f.desc;
+      btn.innerHTML = `<strong>${f.icon} ${f.name}</strong><small>${f.id === 'algae_flake' ? '植食/杂食' : f.id === 'brine_shrimp' ? '小型/滤食' : '掠食/底栖'}</small>`;
+      btn.addEventListener('click', () => {
+        ui.selectedFood = f.id;
+        renderFoodSelector();
+        if (ui.activeTool === 'feed') setTool('feed');
+      });
+      box.appendChild(btn);
+    });
+  }
+
+  function renderSpeciesCatalog() {
+    const list = $('speciesCatalog');
+    const tank = store.getActiveTank();
+    const shelter = E.getShelterScore(tank);
+    $('tankCapacityInfo').textContent = `生物 ${tank.creatures.length}/18 · 洞穴庇护 ${shelter}`;
+
+    list.innerHTML = '';
+    const items = D.SPECIES.filter(sp => ui.guildFilter === 'all' || sp.guild === ui.guildFilter);
+    for (const sp of items) {
+      const card = document.createElement('div');
+      card.className = 'species-card';
+
+      const thumb = document.createElement('canvas');
+      thumb.className = 'species-thumb';
+      thumb.width = 108;
+      thumb.height = 88;
+      renderer.renderThumbnail(thumb, sp.id);
+
+      const tempOk = tank.temp >= sp.tempRange[0] && tank.temp <= sp.tempRange[1];
+      const flowOk = tank.flow >= sp.flowRange[0] && tank.flow <= sp.flowRange[1];
+      const warnList = [];
+      if (!tempOk) warnList.push(`适宜 ${sp.tempRange[0]}–${sp.tempRange[1]}°C`);
+      if (!flowOk) warnList.push(`适宜水流 ${sp.flowRange[0]}–${sp.flowRange[1]}档`);
+
+      const info = document.createElement('div');
+      info.className = 'species-info';
+      const guildMeta = D.GUILDS[sp.guild];
+      info.innerHTML = `
+        <h3>${sp.name} <span class="guild-badge">${guildMeta.label}</span></h3>
+        <div class="species-meta">${sp.tempRange[0]}–${sp.tempRange[1]}°C · ${sp.tags.join(' · ')}</div>
+        <div class="species-eco">${sp.ecologyNote}</div>
+        ${warnList.length > 0 ? `<div class="species-warn">⚠️ 当前缸况提示：${warnList.join('，')}</div>` : ''}
+      `;
+
+      const buyBtn = document.createElement('button');
+      buyBtn.type = 'button';
+      buyBtn.id = 'buy_' + sp.id;
+      buyBtn.className = 'buy-btn';
+      const priceLabel = store.state.sandboxMode ? '沙盒免费' : `🐚 ${sp.cost}`;
+      buyBtn.textContent = tank.creatures.length >= 18 ? '已满缸' : `引入 ${priceLabel}`;
+      buyBtn.disabled = tank.creatures.length >= 18 || (!store.state.sandboxMode && store.state.shells < sp.cost);
+
+      buyBtn.addEventListener('click', () => {
+        if (tank.creatures.length >= 18) {
+          showToast('当前海缸已达到 18 只生物容量上限');
+          return;
+        }
+        if (!store.spendShells(sp.cost)) {
+          showToast(`贝壳币不足（需要 ${sp.cost} 🐚）`);
+          return;
+        }
+        const cr = E.createCreatureInstance(sp.id);
+        tank.creatures.push(cr);
+        const firstUnlock = store.unlockCodex(sp.id);
+        E.pushLog(tank, `🐠 新引入了「${sp.name}」入缸适应水流`, 'good');
+        sound.play('splash');
+        renderer.splashAt(cr.x, 12);
+        renderer.spawnFx(cr.x, cr.y - 18, 'info', firstUnlock ? `📖 图鉴 +1` : `+ ${sp.name}`);
+        showToast(`已将 ${sp.name} 放入海缸`);
+        store.save();
+        syncAllUI();
+      });
+
+      card.appendChild(thumb);
+      card.appendChild(info);
+      card.appendChild(buyBtn);
+      list.appendChild(card);
+    }
+  }
+
+  function renderSceneryPane() {
+    const tank = store.getActiveTank();
+
+    // Biotopes
+    const bioBox = $('biotopePresets');
+    bioBox.innerHTML = '';
+    for (const bio of D.BIOTOPES) {
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.id = 'biotope_' + bio.id;
+      btn.className = 'biotope-card' + (tank.biotope === bio.id ? ' active' : '');
+      btn.innerHTML = `<strong>${bio.name}</strong><small>${bio.subtitle}</small><small>${bio.desc}</small>`;
+      btn.addEventListener('click', () => {
+        const replace = tank.creatures.length === 0 || global.confirm(`切换到「${bio.name}」生态环境：\n点击【确定】重置并生成该海域的典型生物群落；\n点击【取消】仅调节水温/比重/水流/底砂并保留现有生物。`);
+        store.applyBiotopePreset(bio.id, replace);
+        renderer._cachedSubId = null;
+        sound.play('splash');
+        showToast(`已切换为「${bio.name}」环境`);
+        syncAllUI();
+      });
+      bioBox.appendChild(btn);
+    }
+
+    // Substrates
+    const subBox = $('substrateSelector');
+    subBox.innerHTML = '';
+    for (const sub of D.SUBSTRATES) {
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.id = 'sub_' + sub.id;
+      btn.className = 'sub-card' + (tank.substrate === sub.id ? ' active' : '');
+      btn.innerHTML = `<strong>${sub.name}</strong><small>${sub.desc}</small>`;
+      btn.addEventListener('click', () => {
+        tank.substrate = sub.id;
+        renderer._cachedSubId = null;
+        sound.play('bubble');
+        showToast(`底砂已更换为 ${sub.name}`);
+        renderSceneryPane();
+        store.save();
+      });
+      subBox.appendChild(btn);
+    }
+
+    // Hardscapes
+    const hsList = $('hardscapeCatalog');
+    hsList.innerHTML = '';
+    for (const hs of D.HARDSCAPES) {
+      const card = document.createElement('div');
+      card.className = 'hardscape-card';
+      card.innerHTML = `
+        <div>
+          <h3>${hs.name} <span class="guild-badge">庇护 +${hs.shelter}</span></h3>
+          <p>${hs.desc}</p>
+        </div>
+      `;
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.id = 'addHs_' + hs.id;
+      btn.className = 'buy-btn';
+      const costText = store.state.sandboxMode ? '免费' : `🐚 ${hs.cost}`;
+      btn.textContent = tank.hardscapes.length >= 8 ? '已满' : `放置 ${costText}`;
+      btn.disabled = tank.hardscapes.length >= 8 || (!store.state.sandboxMode && store.state.shells < hs.cost);
+      btn.addEventListener('click', () => {
+        if (!store.spendShells(hs.cost)) {
+          showToast(`贝壳币不足（需要 ${hs.cost} 🐚）`);
+          return;
+        }
+        const item = E.createHardscapeInstance(hs.id);
+        tank.hardscapes.push(item);
+        store.incrementQuest('sceneryEdits', 1);
+        E.pushLog(tank, `🪨 放置了「${hs.name}」（岩洞庇护 +${hs.shelter}）`, 'info');
+        sound.play('splash');
+        renderer.splashAt(item.x, 14);
+        setTool('scenery');
+        ui.selectedHardscapeId = item.id;
+        showHardscapeInspector(item);
+        store.save();
+        syncAllUI();
+      });
+      card.appendChild(btn);
+      hsList.appendChild(card);
+    }
+  }
+
+  function renderEcologyPane() {
+    const tank = store.getActiveTank();
+
+    // Quests
+    const qBox = $('questList');
+    qBox.innerHTML = '';
+    for (const q of store.state.quests) {
+      const card = document.createElement('div');
+      card.className = 'quest-card';
+      const done = q.progress >= q.target;
+      card.innerHTML = `
+        <div>
+          <strong>${q.title}（${q.progress}/${q.target}）</strong>
+          <small>${q.desc}</small>
+        </div>
+      `;
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'buy-btn';
+      btn.textContent = done ? `领取 🐚 ${q.reward}` : `奖励 🐚 ${q.reward}`;
+      btn.disabled = !done;
+      btn.addEventListener('click', () => {
+        const reward = store.claimQuest(q.id);
+        if (reward) {
+          sound.play('chime');
+          showToast(`完成委托！获得 ${reward} 🐚`);
+          syncAllUI();
+        }
+      });
+      card.appendChild(btn);
+      qBox.appendChild(card);
+    }
+
+    // Eco Breakdown
+    const breakBox = $('ecoBreakdown');
+    breakBox.innerHTML = '';
+    for (const row of E.getEcoBreakdown(tank)) {
+      const div = document.createElement('div');
+      div.className = 'eco-stat-row';
+      const color = row.tone === 'danger' ? 'var(--danger)'
+        : row.tone === 'warn' ? 'var(--accent-amber)'
+        : row.tone === 'good' ? 'var(--accent-seafoam)' : 'var(--ink-main)';
+      div.innerHTML = `<span>${row.label}</span><strong style="color:${color}">${row.value}</strong>`;
+      breakBox.appendChild(div);
+    }
+
+    // Logs
+    const logList = $('ecologyLogList');
+    logList.innerHTML = '';
+    for (const entry of tank.ecologyLog.slice(0, 18)) {
+      const li = document.createElement('li');
+      li.innerHTML = `<time>${entry.time}</time>${entry.message}`;
+      logList.appendChild(li);
+    }
+  }
+
+  function syncTelemetryAndControls() {
+    const tank = store.getActiveTank();
+    const bio = D.getBiotope(tank.biotope);
+
+    $('biotopeSubtitle').textContent = `${bio.name} · ${tank.name}`;
+    $('shellCount').textContent = store.state.sandboxMode ? '∞' : String(store.state.shells);
+    $('codexCount').textContent = String(Object.keys(store.state.codex).length);
+
+    // Telemetry strip
+    $('valWaterLevel').textContent = tank.waterLevel.toFixed(1) + '%';
+    $('teleWater').className = 'tele-item' + (tank.waterLevel < 90 ? ' warn' : '');
+
+    $('valTemp').textContent = tank.temp.toFixed(1) + '°C';
+    $('valSalinity').textContent = tank.salinity.toFixed(3);
+    $('teleSalinity').className = 'tele-item' + (tank.salinity > 1.027 || tank.salinity < 1.021 ? ' warn' : '');
+
+    $('valAmmonia').textContent = tank.ammonia.toFixed(2);
+    $('teleAmmonia').className = 'tele-item' + (tank.ammonia > 0.25 ? ' danger' : tank.ammonia > 0.1 ? ' warn' : '');
+
+    $('valNitrate').textContent = tank.nitrate.toFixed(1);
+    $('teleNitrate').className = 'tele-item' + (tank.nitrate > 35 ? ' danger' : tank.nitrate > 20 ? ' warn' : '');
+
+    $('valPh').textContent = tank.ph.toFixed(2);
+    $('valHarmony').textContent = String(tank.harmony);
+
+    // Live ticker
+    if (tank.ecologyLog && tank.ecologyLog.length > 0) {
+      $('liveTickerText').textContent = tank.ecologyLog[0].message;
+    }
+
+    // Skimmer cup & toggle
+    $('skimmerCupBar').style.width = Math.round(tank.skimmerLoad) + '%';
+    $('skimmerCupText').textContent = Math.round(tank.skimmerLoad) + '%';
+    const skimBtn = $('btnSkimmerToggle');
+    skimBtn.classList.toggle('on', tank.skimmerOn);
+    skimBtn.textContent = tank.skimmerOn ? '运转中' : '已关闭';
+
+    // Temp slider & Light/Flow seg buttons
+    $('sliderTemp').value = tank.targetTemp;
+    $('labelTargetTemp').textContent = tank.targetTemp.toFixed(1) + '°C';
+    document.querySelectorAll('#lightSelector .seg-btn').forEach(b => {
+      b.classList.toggle('active', b.dataset.light === tank.light);
+    });
+    document.querySelectorAll('#flowSelector .seg-btn').forEach(b => {
+      b.classList.toggle('active', Number(b.dataset.flow) === tank.flow);
+    });
+
+    // Update Inspector live numbers if open
+    if (ui.selectedCreatureId) {
+      const cr = tank.creatures.find(c => c.id === ui.selectedCreatureId);
+      if (cr) {
+        updateCreatureInspector(cr);
+      } else {
+        ui.selectedCreatureId = null;
+        $('creatureInspector').classList.add('hidden');
+      }
+    }
+  }
+
+  function syncAllUI() {
+    renderSlotTabs();
+    renderFoodSelector();
+    syncTelemetryAndControls();
+    renderSpeciesCatalog();
+    renderSceneryPane();
+    renderEcologyPane();
+  }
+
+  function updateCreatureInspector(c) {
+    const sp = D.getSpecies(c.speciesId);
+    const card = $('creatureInspector');
+    card.classList.remove('hidden');
+    $('inspName').textContent = c.customName ? `${c.customName}（${sp.name}）` : sp.name;
+    $('inspSpecies').textContent = sp.enName;
+
+    const badges = $('inspBadges');
+    badges.innerHTML = '';
+    const stateTag = document.createElement('span');
+    stateTag.className = 'insp-tag';
+    stateTag.textContent = c.scale < sp.baseScale * 0.85 ? '幼体成长中' : '成年期';
+    badges.appendChild(stateTag);
+
+    for (const w of (c.warnings || [])) {
+      const wt = document.createElement('span');
+      wt.className = 'insp-tag warn';
+      wt.textContent = w;
+      badges.appendChild(wt);
+    }
+
+    $('inspHungerBar').style.width = Math.round(c.hunger) + '%';
+    $('inspHungerVal').textContent = Math.round(c.hunger) + '%';
+    $('inspComfortBar').style.width = Math.round(c.comfort) + '%';
+    $('inspComfortVal').textContent = Math.round(c.comfort) + '%';
+    $('inspHealthBar').style.width = Math.round(c.health) + '%';
+    $('inspHealthVal').textContent = Math.round(c.health) + '%';
+    $('inspNote').textContent = c.stateText || sp.desc;
+  }
+
+  function showHardscapeInspector(h) {
+    const def = D.getHardscape(h.type);
+    $('hardscapeInspText').textContent = `${def.name} · 庇护 +${def.shelter} · 硝化 ${Math.round(def.nitrification * 100)}%`;
+    $('hardscapeInspector').classList.remove('hidden');
+  }
+
+  function dropFoodAt(x, y, count) {
+    const tank = store.getActiveTank();
+    const surfaceY = E.getWaterSurfaceY(tank);
+    const foodDef = D.getFood(ui.selectedFood);
+    const n = count || 4;
+    for (let i = 0; i < n; i++) {
+      if (tank.foods.length > 48) tank.foods.shift();
+      tank.foods.push({
+        id: E.uid('fd'),
+        type: ui.selectedFood,
+        x: E.clamp(x + (Math.random() - 0.5) * (n > 1 ? 72 : 14), 30, D.LOGICAL_WIDTH - 30),
+        y: Math.max(surfaceY + 4, y + (Math.random() - 0.5) * 14),
+        vx: 0,
+        age: 0,
+        settledTime: 0,
+        seed: Math.random() * 10
+      });
+    }
+    renderer.splashAt(x, 8);
+    sound.play('feed');
+    store.incrementQuest('feeds', 1);
+    E.pushLog(tank, `🪱 投放了 ${foodDef.name}`, 'info');
+  }
+
+  function scrapeAt(x, y) {
+    const tank = store.getActiveTank();
+    let cleaned = 0;
+    for (let i = tank.glassAlgae.length - 1; i >= 0; i--) {
+      const alg = tank.glassAlgae[i];
+      if (E.dist(x, y, alg.x, alg.y) < alg.r + 24) {
+        alg.alpha -= 0.25;
+        if (alg.alpha <= 0.1) {
+          tank.glassAlgae.splice(i, 1);
+          cleaned++;
+        }
+      }
+    }
+    sound.play('scrape');
+    if (cleaned > 0) {
+      store.incrementQuest('scrapes', cleaned);
+      store.state.shells += cleaned * 4;
+      renderer.spawnFx(x, y, 'good', `✨ +${cleaned * 4} 🐚`);
+      syncTelemetryAndControls();
+    }
+  }
+
+  function topOffAt(x) {
+    const tank = store.getActiveTank();
+    const added = E.topOffROWater(tank, 4.5);
+    renderer.splashAt(x, 10);
+    sound.play('splash');
+    if (added > 0.2) {
+      store.incrementQuest('waterCare', 1);
+      syncTelemetryAndControls();
+    }
+  }
+
+  function renderCodexModal() {
+    const body = $('codexBody');
+    const unlockedCount = Object.keys(store.state.codex).length;
+    const badgeCount = Object.keys(store.state.badges).length;
+    $('codexSpeciesProgress').textContent = `${unlockedCount}/${D.SPECIES.length}`;
+    $('codexBadgeProgress').textContent = `${badgeCount}/${D.BADGES.length}`;
+
+    $('codexTabSpecies').classList.toggle('active', ui.codexTab === 'species');
+    $('codexTabBadges').classList.toggle('active', ui.codexTab === 'badges');
+
+    body.innerHTML = '';
+    const grid = document.createElement('div');
+    grid.className = 'codex-grid';
+
+    if (ui.codexTab === 'species') {
+      for (const sp of D.SPECIES) {
+        const unlocked = !!store.state.codex[sp.id];
+        const card = document.createElement('div');
+        card.className = 'codex-item' + (unlocked ? '' : ' locked');
+
+        const cv = document.createElement('canvas');
+        cv.width = 210;
+        cv.height = 84;
+        renderer.renderThumbnail(cv, sp.id);
+
+        const title = document.createElement('h3');
+        title.textContent = unlocked ? `${sp.name} (${sp.enName})` : `??? · ${D.GUILDS[sp.guild].label}`;
+        const desc = document.createElement('p');
+        desc.textContent = unlocked ? `${sp.desc} ${sp.ecologyNote}` : '将此海洋生物引入海缸即可解锁图鉴条目。';
+
+        card.appendChild(cv);
+        card.appendChild(title);
+        card.appendChild(desc);
+        grid.appendChild(card);
+      }
+    } else {
+      for (const b of D.BADGES) {
+        const unlocked = !!store.state.badges[b.id];
+        const card = document.createElement('div');
+        card.className = 'codex-item' + (unlocked ? '' : ' locked');
+        card.innerHTML = `
+          <h3>${unlocked ? '🏅 ' : '🔒 '}${b.name}</h3>
+          <p>${b.desc}</p>
+        `;
+        grid.appendChild(card);
+      }
+    }
+    body.appendChild(grid);
+  }
+
+  function bindEvents() {
+    // Desktop & Mobile Tabs
+    document.querySelectorAll('.dtab, .mtab').forEach(btn => {
+      btn.addEventListener('click', () => {
+        switchTab(btn.dataset.tab);
+      });
+    });
+
+    // Tools
+    document.querySelectorAll('.tool-btn').forEach(btn => {
+      btn.addEventListener('click', () => {
+        setTool(btn.dataset.tool);
+      });
+    });
+
+    $('btnToolDone').addEventListener('click', () => setTool('observe'));
+
+    $('btnToggleSceneryDrag').addEventListener('click', () => {
+      setTool(ui.activeTool === 'scenery' ? 'observe' : 'scenery');
+    });
+
+    // Sprinkle food button
+    $('btnSprinkleFood').addEventListener('click', () => {
+      const tank = store.getActiveTank();
+      dropFoodAt(D.LOGICAL_WIDTH * (0.28 + Math.random() * 0.44), E.getWaterSurfaceY(tank) + 6, 7);
+      syncTelemetryAndControls();
+    });
+
+    // Water change & Skimmer
+    $('btnWaterChange').addEventListener('click', () => {
+      const tank = store.getActiveTank();
+      E.siphonWaterChange(tank);
+      sound.play('splash');
+      renderer.splashAt(D.LOGICAL_WIDTH * 0.5, 18);
+      renderer.spawnFx(D.LOGICAL_WIDTH * 0.5, 120, 'good', '💧 完成 35% 换水');
+      store.incrementQuest('waterCare', 1);
+      showToast('完成 35% 虹吸换水，水质焕然一新');
+      syncAllUI();
+      store.save();
+    });
+
+    $('btnSkimmerToggle').addEventListener('click', () => {
+      const tank = store.getActiveTank();
+      tank.skimmerOn = !tank.skimmerOn;
+      sound.play('bubble');
+      syncTelemetryAndControls();
+      store.save();
+    });
+
+    $('btnCleanSkimmer').addEventListener('click', () => {
+      const tank = store.getActiveTank();
+      tank.skimmerLoad = 0;
+      sound.play('splash');
+      showToast('已倒空并清洗蛋白分离器废液杯');
+      syncTelemetryAndControls();
+      store.save();
+    });
+
+    // Light & Flow & Temp
+    document.querySelectorAll('#lightSelector .seg-btn').forEach(btn => {
+      btn.addEventListener('click', () => {
+        const tank = store.getActiveTank();
+        tank.light = btn.dataset.light;
+        syncTelemetryAndControls();
+        store.save();
+      });
+    });
+
+    document.querySelectorAll('#flowSelector .seg-btn').forEach(btn => {
+      btn.addEventListener('click', () => {
+        const tank = store.getActiveTank();
+        tank.flow = Number(btn.dataset.flow);
+        renderer.splashAt(D.LOGICAL_WIDTH - 60, 10);
+        syncTelemetryAndControls();
+        renderSpeciesCatalog();
+        store.save();
+      });
+    });
+
+    $('sliderTemp').addEventListener('input', (e) => {
+      const tank = store.getActiveTank();
+      tank.targetTemp = Number(e.target.value);
+      $('labelTargetTemp').textContent = tank.targetTemp.toFixed(1) + '°C';
+      renderSpeciesCatalog();
+    });
+    $('sliderTemp').addEventListener('change', () => store.save());
+
+    // Guild filters
+    document.querySelectorAll('#guildFilters .seg-btn').forEach(btn => {
+      btn.addEventListener('click', () => {
+        ui.guildFilter = btn.dataset.guild;
+        document.querySelectorAll('#guildFilters .seg-btn').forEach(b => {
+          b.classList.toggle('active', b === btn);
+        });
+        renderSpeciesCatalog();
+      });
+    });
+
+    // Topbar controls
+    $('btnRoomTheme').addEventListener('click', () => {
+      store.state.roomTheme = store.state.roomTheme === 'dim' ? 'light' : 'dim';
+      applyRoomTheme();
+      store.save();
+    });
+
+    $('btnSpeed').addEventListener('click', () => {
+      const speeds = [1, 2, 4, 0];
+      const next = speeds[(speeds.indexOf(store.state.speed) + 1) % speeds.length];
+      store.state.speed = next;
+      $('speedLabel').textContent = next === 0 ? '暂停' : next + '×';
+    });
+
+    $('btnSound').addEventListener('click', () => {
+      store.state.muted = !store.state.muted;
+      sound.setMuted(store.state.muted);
+      const btn = $('btnSound');
+      btn.textContent = store.state.muted ? '🔇' : '🔊';
+      btn.setAttribute('aria-pressed', String(!store.state.muted));
+      store.save();
+    });
+
+    $('btnZen').addEventListener('click', () => {
+      document.body.classList.add('zen-mode');
+      $('btnExitZen').classList.remove('hidden');
+      setTimeout(() => renderer.resize(), 60);
+    });
+    $('btnExitZen').addEventListener('click', () => {
+      document.body.classList.remove('zen-mode');
+      $('btnExitZen').classList.add('hidden');
+      setTimeout(() => renderer.resize(), 60);
+    });
+
+    // Creature Inspector buttons
+    $('btnInspClose').addEventListener('click', () => {
+      ui.selectedCreatureId = null;
+      $('creatureInspector').classList.add('hidden');
+    });
+
+    $('btnInspFeed').addEventListener('click', () => {
+      const tank = store.getActiveTank();
+      const cr = tank.creatures.find(c => c.id === ui.selectedCreatureId);
+      if (!cr) return;
+      const sp = D.getSpecies(cr.speciesId);
+      const preferred = sp.diet.find(d => d !== 'glass_algae' && d !== 'light') || ui.selectedFood;
+      const prevFood = ui.selectedFood;
+      ui.selectedFood = preferred;
+      dropFoodAt(cr.x, Math.max(E.getWaterSurfaceY(tank) + 8, cr.y - 26), 2);
+      ui.selectedFood = prevFood;
+      renderFoodSelector();
+    });
+
+    $('btnInspRename').addEventListener('click', () => {
+      const tank = store.getActiveTank();
+      const cr = tank.creatures.find(c => c.id === ui.selectedCreatureId);
+      if (!cr) return;
+      const name = global.prompt('为这条海洋生物起个名字（留空恢复默认品种名）：', cr.customName || '');
+      if (name !== null) {
+        cr.customName = name.trim().slice(0, 12);
+        updateCreatureInspector(cr);
+        store.save();
+      }
+    });
+
+    $('btnInspMove').addEventListener('click', () => {
+      const tank = store.getActiveTank();
+      const idx = tank.creatures.findIndex(c => c.id === ui.selectedCreatureId);
+      if (idx === -1) return;
+      const nextSlot = (store.state.activeSlot + 1) % store.state.tanks.length;
+      const targetTank = store.state.tanks[nextSlot];
+      if (targetTank.creatures.length >= 18) {
+        showToast(`${targetTank.name} 容量已满`);
+        return;
+      }
+      const [cr] = tank.creatures.splice(idx, 1);
+      targetTank.creatures.push(cr);
+      ui.selectedCreatureId = null;
+      $('creatureInspector').classList.add('hidden');
+      showToast(`已移至 ${targetTank.name}`);
+      syncAllUI();
+      store.save();
+    });
+
+    $('btnInspRelease').addEventListener('click', () => {
+      const tank = store.getActiveTank();
+      const idx = tank.creatures.findIndex(c => c.id === ui.selectedCreatureId);
+      if (idx === -1) return;
+      const cr = tank.creatures[idx];
+      const sp = D.getSpecies(cr.speciesId);
+      const refund = Math.round(sp.cost * 0.6);
+      tank.creatures.splice(idx, 1);
+      store.state.shells += refund;
+      ui.selectedCreatureId = null;
+      $('creatureInspector').classList.add('hidden');
+      sound.play('splash');
+      showToast(`已将 ${sp.name} 放归大海，收回 ${refund} 🐚`);
+      syncAllUI();
+      store.save();
+    });
+
+    // Hardscape Inspector buttons
+    $('btnFlipHardscape').addEventListener('click', () => {
+      const tank = store.getActiveTank();
+      const hs = tank.hardscapes.find(h => h.id === ui.selectedHardscapeId);
+      if (hs) {
+        hs.flipped = !hs.flipped;
+        store.save();
+      }
+    });
+    $('btnRemoveHardscape').addEventListener('click', () => {
+      const tank = store.getActiveTank();
+      const idx = tank.hardscapes.findIndex(h => h.id === ui.selectedHardscapeId);
+      if (idx !== -1) {
+        const hs = tank.hardscapes[idx];
+        const refund = Math.round(D.getHardscape(hs.type).cost * 0.7);
+        tank.hardscapes.splice(idx, 1);
+        store.state.shells += refund;
+        ui.selectedHardscapeId = null;
+        $('hardscapeInspector').classList.add('hidden');
+        showToast(`已收起造景，返还 ${refund} 🐚`);
+        syncAllUI();
+        store.save();
+      }
+    });
+    $('btnCloseHardscapeInsp').addEventListener('click', () => {
+      ui.selectedHardscapeId = null;
+      $('hardscapeInspector').classList.add('hidden');
+    });
+
+    // Modals: Codex
+    $('btnCodex').addEventListener('click', () => {
+      renderCodexModal();
+      $('codexModal').classList.remove('hidden');
+    });
+    $('btnCloseCodex').addEventListener('click', () => $('codexModal').classList.add('hidden'));
+    $('codexTabSpecies').addEventListener('click', () => {
+      ui.codexTab = 'species';
+      renderCodexModal();
+    });
+    $('codexTabBadges').addEventListener('click', () => {
+      ui.codexTab = 'badges';
+      renderCodexModal();
+    });
+
+    // Modals: Settings / Save
+    $('btnSettings').addEventListener('click', () => {
+      const sb = $('btnSandboxToggle');
+      sb.classList.toggle('on', store.state.sandboxMode);
+      sb.textContent = store.state.sandboxMode ? '已开启' : '已关闭';
+
+      const ab = $('btnAmbientToggle');
+      ab.classList.toggle('on', store.state.ambientOn);
+      ab.textContent = store.state.ambientOn ? '已开启' : '已关闭';
+
+      $('saveModal').classList.remove('hidden');
+    });
+    $('btnCloseSave').addEventListener('click', () => $('saveModal').classList.add('hidden'));
+
+    $('btnSandboxToggle').addEventListener('click', () => {
+      store.state.sandboxMode = !store.state.sandboxMode;
+      const sb = $('btnSandboxToggle');
+      sb.classList.toggle('on', store.state.sandboxMode);
+      sb.textContent = store.state.sandboxMode ? '已开启' : '已关闭';
+      syncAllUI();
+      store.save();
+    });
+
+    $('btnAmbientToggle').addEventListener('click', () => {
+      store.state.ambientOn = !store.state.ambientOn;
+      sound.setAmbient(store.state.ambientOn);
+      const ab = $('btnAmbientToggle');
+      ab.classList.toggle('on', store.state.ambientOn);
+      ab.textContent = store.state.ambientOn ? '已开启' : '已关闭';
+      store.save();
+    });
+
+    $('btnExportSave').addEventListener('click', () => {
+      const blob = new Blob([store.exportJSON()], { type: 'application/json' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `tidal-reef-save-${new Date().toISOString().slice(0, 10)}.json`;
+      a.click();
+      URL.revokeObjectURL(url);
+      showToast('已导出 JSON 存档');
+    });
+
+    $('btnImportSave').addEventListener('click', () => $('fileImportInput').click());
+    $('fileImportInput').addEventListener('change', (e) => {
+      const file = e.target.files[0];
+      if (!file) return;
+      const reader = new FileReader();
+      reader.onload = () => {
+        try {
+          store.importJSON(String(reader.result));
+          applyRoomTheme();
+          renderer._cachedSubId = null;
+          syncAllUI();
+          $('saveModal').classList.add('hidden');
+          showToast('存档导入成功');
+        } catch (err) {
+          showToast('存档文件格式无效');
+        }
+      };
+      reader.readAsText(file);
+      e.target.value = '';
+    });
+
+    $('btnResetTank').addEventListener('click', () => {
+      if (global.confirm('确定要重置当前选中的海缸为初始状态吗？')) {
+        store.resetActiveTank();
+        renderer._cachedSubId = null;
+        $('saveModal').classList.add('hidden');
+        syncAllUI();
+        showToast('已重置当前海缸');
+      }
+    });
+
+    // Modals: Photo Snapshot
+    $('btnPhoto').addEventListener('click', () => {
+      const tank = store.getActiveTank();
+      ui.lastPhotoUrl = renderer.capturePostcard(tank, tank.name);
+      $('photoPreviewImg').src = ui.lastPhotoUrl;
+      $('photoModal').classList.remove('hidden');
+      store.incrementQuest('photos', 1);
+      sound.play('chime');
+    });
+    $('btnClosePhoto').addEventListener('click', () => $('photoModal').classList.add('hidden'));
+    $('btnDownloadPhoto').addEventListener('click', () => {
+      if (!ui.lastPhotoUrl) return;
+      const a = document.createElement('a');
+      a.href = ui.lastPhotoUrl;
+      a.download = `tidal-reef-${Date.now()}.png`;
+      a.click();
+    });
+
+    // Click backdrop to close modals
+    document.querySelectorAll('.modal-backdrop').forEach(modal => {
+      modal.addEventListener('click', (e) => {
+        if (e.target === modal) modal.classList.add('hidden');
+      });
+    });
+
+    // Canvas Pointer Interactions (Desktop + Mobile Touch)
+    const canvas = $('tankCanvas');
+    canvas.addEventListener('pointerdown', (e) => {
+      sound.unlock();
+      canvas.setPointerCapture(e.pointerId);
+      const pt = renderer.toLogicalCoords(e.clientX, e.clientY);
+      ui.pointerDown = true;
+      renderer.pointerState = { active: true, x: pt.x, y: pt.y, tool: ui.activeTool };
+
+      const tank = store.getActiveTank();
+
+      if (ui.activeTool === 'feed') {
+        dropFoodAt(pt.x, pt.y, 3);
+        syncTelemetryAndControls();
+        return;
+      }
+      if (ui.activeTool === 'scrape') {
+        scrapeAt(pt.x, pt.y);
+        return;
+      }
+      if (ui.activeTool === 'topoff') {
+        topOffAt(pt.x);
+        return;
+      }
+
+      if (ui.activeTool === 'scenery') {
+        // Check sessile organisms first, then hardscapes
+        for (let i = tank.creatures.length - 1; i >= 0; i--) {
+          const c = tank.creatures[i];
+          if (D.getSpecies(c.speciesId).locomotion === 'sessile' && E.dist(pt.x, pt.y, c.x, c.y) < 42) {
+            ui.draggingItem = { kind: 'sessile', id: c.id, ox: c.x - pt.x, oy: c.y - pt.y };
+            return;
+          }
+        }
+        for (let i = tank.hardscapes.length - 1; i >= 0; i--) {
+          const h = tank.hardscapes[i];
+          const def = D.getHardscape(h.type);
+          if (Math.abs(pt.x - h.x) < def.w * 0.55 && Math.abs(pt.y - h.y) < def.h * 0.55) {
+            ui.draggingItem = { kind: 'hardscape', id: h.id, ox: h.x - pt.x, oy: h.y - pt.y };
+            ui.selectedHardscapeId = h.id;
+            showHardscapeInspector(h);
+            return;
+          }
+        }
+        ui.selectedHardscapeId = null;
+        $('hardscapeInspector').classList.add('hidden');
+        return;
+      }
+
+      // Observe Mode: inspect clicked creature or tap glass
+      let hit = null;
+      let bestDist = 44; // Generous mobile touch radius
+      for (let i = tank.creatures.length - 1; i >= 0; i--) {
+        const c = tank.creatures[i];
+        const d = E.dist(pt.x, pt.y, c.x, c.y);
+        if (d < bestDist) {
+          bestDist = d;
+          hit = c;
+        }
+      }
+      if (hit) {
+        ui.selectedCreatureId = hit.id;
+        updateCreatureInspector(hit);
+        sound.play('bubble');
+        store.incrementQuest('inspects', 1);
+        if (hit.comfort >= 75 && Math.random() < 0.35) {
+          store.state.shells += 2;
+          renderer.spawnFx(hit.x, hit.y - 20, 'good', '🐚 +2');
+          syncTelemetryAndControls();
+        } else {
+          renderer.spawnFx(hit.x, hit.y - 20, 'info', '♥');
+        }
+      } else {
+        ui.selectedCreatureId = null;
+        $('creatureInspector').classList.add('hidden');
+        sound.play('tap');
+        renderer.splashAt(pt.x, 6);
+        renderer.spawnFx(pt.x, pt.y, 'info', '◌');
+        // Gently startle nearby swimmers away from glass tap
+        for (const c of tank.creatures) {
+          if (D.getSpecies(c.speciesId).locomotion === 'swim' && E.dist(pt.x, pt.y, c.x, c.y) < 120) {
+            c.tx = E.clamp(c.x + (c.x < pt.x ? -95 : 95), 50, D.LOGICAL_WIDTH - 50);
+            c.stateTimer = 1.6;
+          }
+        }
+      }
+    });
+
+    canvas.addEventListener('pointermove', (e) => {
+      const pt = renderer.toLogicalCoords(e.clientX, e.clientY);
+      renderer.pointerState = { active: ui.pointerDown || ui.activeTool === 'scrape', x: pt.x, y: pt.y, tool: ui.activeTool };
+      if (!ui.pointerDown) return;
+
+      const tank = store.getActiveTank();
+      if (ui.activeTool === 'scrape') {
+        scrapeAt(pt.x, pt.y);
+      } else if (ui.activeTool === 'topoff') {
+        if (Math.random() < 0.25) topOffAt(pt.x);
+      } else if (ui.activeTool === 'scenery' && ui.draggingItem) {
+        if (ui.draggingItem.kind === 'hardscape') {
+          const hs = tank.hardscapes.find(h => h.id === ui.draggingItem.id);
+          if (hs) {
+            hs.x = E.clamp(pt.x + ui.draggingItem.ox, 70, D.LOGICAL_WIDTH - 70);
+            hs.y = E.clamp(pt.y + ui.draggingItem.oy, D.SAND_TOP_Y - 85, D.SAND_TOP_Y - 12);
+          }
+        } else if (ui.draggingItem.kind === 'sessile') {
+          const cr = tank.creatures.find(c => c.id === ui.draggingItem.id);
+          if (cr) {
+            cr.x = E.clamp(pt.x + ui.draggingItem.ox, 50, D.LOGICAL_WIDTH - 50);
+            cr.y = E.clamp(pt.y + ui.draggingItem.oy, D.SAND_TOP_Y - 78, D.SAND_TOP_Y + 8);
+          }
+        }
+      }
+    });
+
+    const endPointer = () => {
+      if (ui.draggingItem) {
+        store.incrementQuest('sceneryEdits', 1);
+        store.save();
+      }
+      ui.pointerDown = false;
+      ui.draggingItem = null;
+      renderer.pointerState.active = false;
+    };
+    canvas.addEventListener('pointerup', endPointer);
+    canvas.addEventListener('pointercancel', endPointer);
+
+    // Keyboard shortcuts
+    global.addEventListener('keydown', (e) => {
+      if (e.target && (e.target.tagName === 'INPUT' || e.target.tagName === 'TEXTAREA')) return;
+      if (e.code === 'Space') {
+        e.preventDefault();
+        $('btnSpeed').click();
+      } else if (e.key === '1') {
+        setTool('observe');
+      } else if (e.key === '2') {
+        setTool('feed');
+      } else if (e.key === '3') {
+        setTool('scrape');
+      } else if (e.key === '4') {
+        setTool('topoff');
+      } else if (e.key.toLowerCase() === 'f') {
+        $('btnSprinkleFood').click();
+      } else if (e.key.toLowerCase() === 'l') {
+        $('btnRoomTheme').click();
+      } else if (e.key.toLowerCase() === 'c') {
+        $('btnCodex').click();
+      } else if (e.key.toLowerCase() === 'p') {
+        $('btnPhoto').click();
+      } else if (e.key.toLowerCase() === 'm') {
+        $('btnSound').click();
+      } else if (e.key.toLowerCase() === 'z') {
+        if (document.body.classList.contains('zen-mode')) $('btnExitZen').click();
+        else $('btnZen').click();
+      } else if (e.key === 'Escape') {
+        document.body.classList.remove('zen-mode');
+        $('btnExitZen').classList.add('hidden');
+        $('codexModal').classList.add('hidden');
+        $('saveModal').classList.add('hidden');
+        $('photoModal').classList.add('hidden');
+        setTool('observe');
+      }
+    });
+
+    global.addEventListener('resize', () => renderer.resize());
+    document.addEventListener('visibilitychange', () => {
+      if (document.hidden) store.save();
+    });
+  }
+
+  function startLoop() {
+    let lastTs = performance.now();
+    const hooks = {
+      unlockBadge: (id) => store.unlockBadge(id),
+      unlockCodex: (id) => store.unlockCodex(id),
+      playSound: (name) => sound.play(name)
+    };
+
+    function tick(now) {
+      const rawDt = Math.min(0.08, Math.max(0.001, (now - lastTs) / 1000));
+      lastTs = now;
+
+      const tank = store.getActiveTank();
+      const dt = rawDt * store.state.speed;
+
+      if (dt > 0) {
+        tank.simTime += dt;
+        E.stepWaterChemistry(tank, dt, hooks);
+        E.stepCreatures(tank, dt, hooks);
+      }
+      renderer.stepVisuals(tank, rawDt);
+      renderer.render(tank, {
+        creatureId: ui.selectedCreatureId,
+        hardscapeId: ui.selectedHardscapeId
+      });
+
+      ui.uiSyncTimer += rawDt;
+      if (ui.uiSyncTimer >= 0.45) {
+        ui.uiSyncTimer = 0;
+        syncTelemetryAndControls();
+        if (ui.activeTab === 'ecology') {
+          renderEcologyPane();
+        }
+      }
+
+      global.requestAnimationFrame(tick);
+    }
+
+    global.requestAnimationFrame(tick);
+  }
+
+  function init() {
+    store.load();
+    renderer = new global.AquariumRenderer($('tankCanvas'));
+
+    store.on((evt, payload) => {
+      if (evt === 'badge' && payload) {
+        sound.play('chime');
+        showToast(`🏅 解锁生态徽章：${payload.name}（+40 🐚）`);
+      } else if (evt === 'quests' && ui.activeTab === 'ecology') {
+        renderEcologyPane();
+      }
+    });
+
+    applyRoomTheme();
+    bindEvents();
+    syncAllUI();
+    setTool('observe');
+
+    // Auto-save every 6s
+    setInterval(() => store.save(), 6000);
+    startLoop();
+  }
+
+  if (document.readyState === 'loading') {
+    document.addEventListener('DOMContentLoaded', init);
+  } else {
+    init();
+  }
+})(window);

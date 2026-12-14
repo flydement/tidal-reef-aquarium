@@ -1,0 +1,16 @@
+{
+  "name": "潮汐海缸 · Tidal Reef Aquarium",
+  "short_name": "潮汐海缸",
+  "description": "真实海水生态缸模拟小游戏：调温控盐、刮藻换水、造景搭配与16种海洋生物的共生与自然竞争",
+  "start_url": "./index.html",
+  "display": "standalone",
+  "background_color": "#f3efe6",
+  "theme_color": "#14495e",
+  "icons": [
+    {
+      "src": "favicon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml"
+    }
+  ]
+}
