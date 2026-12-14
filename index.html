@@ -44,7 +44,7 @@
         <button id="btnRoomTheme" class="chip-btn" type="button" title="切换房间日/夜背景灯光 (快捷键 L)">🌙 夜间观缸</button>
         <button id="btnPhoto" class="chip-btn" type="button" title="生成海缸明信片留影 (快捷键 P)">📷 留影</button>
         <button id="btnSound" class="chip-btn" type="button" aria-pressed="true" title="开关水声与交互音效 (快捷键 M)">🔊</button>
-        <button id="btnCodex" class="chip-btn" type="button" title="海洋生物图鉴与生态徽章 (快捷键 C)">📖 <span id="codexCount">0</span>/16</button>
+        <button id="btnCodex" class="chip-btn" type="button" title="海洋生物图鉴与生态徽章 (快捷键 C)">📖 <span id="codexCount">0</span>/22</button>
         <button id="btnSettings" class="chip-btn" type="button" title="沙盒开关、存档导入导出与帮助">⚙️</button>
         <button id="btnZen" class="chip-btn primary-chip" type="button" title="隐藏界面纯粹观缸 (快捷键 Z)">✨ 观赏</button>
       </div>
@@ -72,6 +72,11 @@
               </div>
               <div class="insp-badges" id="inspBadges"></div>
               <div class="insp-bars">
+                <div class="bar-row">
+                  <span>成长</span>
+                  <div class="meter"><i id="inspGrowthBar" class="bar-secondary" style="width: 35%"></i></div>
+                  <em id="inspGrowthVal">35%</em>
+                </div>
                 <div class="bar-row">
                   <span>饱食</span>
                   <div class="meter"><i id="inspHungerBar" style="width: 80%"></i></div>
@@ -347,8 +352,8 @@
         <button id="btnCloseCodex" class="icon-close" type="button" aria-label="关闭图鉴">✕</button>
       </div>
       <div class="modal-tabs">
-        <button id="codexTabSpecies" class="seg-btn active" type="button">海洋生物 (<span id="codexSpeciesProgress">0/16</span>)</button>
-        <button id="codexTabBadges" class="seg-btn" type="button">生态徽章 (<span id="codexBadgeProgress">0/8</span>)</button>
+        <button id="codexTabSpecies" class="seg-btn active" type="button">海洋生物 (<span id="codexSpeciesProgress">0/22</span>)</button>
+        <button id="codexTabBadges" class="seg-btn" type="button">生态徽章 (<span id="codexBadgeProgress">0/10</span>)</button>
       </div>
       <div class="modal-body" id="codexBody"></div>
     </div>

@@ -44,11 +44,11 @@
     document.body.setAttribute('data-room', theme);
     const btn = $('btnRoomTheme');
     if (btn) {
-      btn.textContent = theme === 'dim' ? '☀️ 日间室内' : '🌙 夜间观缸';
+      btn.textContent = theme === 'dim' ? '☀️ 晴海白昼' : '🌙 深海夜潜';
     }
     const meta = $('metaThemeColor');
     if (meta) {
-      meta.setAttribute('content', theme === 'dim' ? '#0c1821' : '#efeae0');
+      meta.setAttribute('content', theme === 'dim' ? '#0c1923' : '#f1ede4');
     }
   }
 
@@ -430,6 +430,7 @@
 
   function updateCreatureInspector(c) {
     const sp = D.getSpecies(c.speciesId);
+    const stage = D.getGrowthStage(c.growth || 0);
     const card = $('creatureInspector');
     card.classList.remove('hidden');
     $('inspName').textContent = c.customName ? `${c.customName}（${sp.name}）` : sp.name;
@@ -439,8 +440,15 @@
     badges.innerHTML = '';
     const stateTag = document.createElement('span');
     stateTag.className = 'insp-tag';
-    stateTag.textContent = c.scale < sp.baseScale * 0.85 ? '幼体成长中' : '成年期';
+    stateTag.textContent = stage.name;
     badges.appendChild(stateTag);
+
+    if (c.puffedTimer > 0) {
+      const puffTag = document.createElement('span');
+      puffTag.className = 'insp-tag warn';
+      puffTag.textContent = '鼓气防御中';
+      badges.appendChild(puffTag);
+    }
 
     for (const w of (c.warnings || [])) {
       const wt = document.createElement('span');
@@ -449,13 +457,16 @@
       badges.appendChild(wt);
     }
 
+    const growthPct = Math.round(c.growth || 0);
+    $('inspGrowthBar').style.width = growthPct + '%';
+    $('inspGrowthVal').textContent = growthPct + '%';
     $('inspHungerBar').style.width = Math.round(c.hunger) + '%';
     $('inspHungerVal').textContent = Math.round(c.hunger) + '%';
     $('inspComfortBar').style.width = Math.round(c.comfort) + '%';
     $('inspComfortVal').textContent = Math.round(c.comfort) + '%';
     $('inspHealthBar').style.width = Math.round(c.health) + '%';
     $('inspHealthVal').textContent = Math.round(c.health) + '%';
-    $('inspNote').textContent = c.stateText || sp.desc;
+    $('inspNote').textContent = c.stateText || stage.desc;
   }
 
   function showHardscapeInspector(h) {
@@ -991,11 +1002,22 @@
         sound.play('tap');
         renderer.splashAt(pt.x, 6);
         renderer.spawnFx(pt.x, pt.y, 'info', '◌');
-        // Gently startle nearby swimmers away from glass tap
+        // Gently startle nearby swimmers & trigger pufferfish/octopus defense
         for (const c of tank.creatures) {
-          if (D.getSpecies(c.speciesId).locomotion === 'swim' && E.dist(pt.x, pt.y, c.x, c.y) < 120) {
-            c.tx = E.clamp(c.x + (c.x < pt.x ? -95 : 95), 50, D.LOGICAL_WIDTH - 50);
-            c.stateTimer = 1.6;
+          if (E.dist(pt.x, pt.y, c.x, c.y) < 125) {
+            if (c.speciesId === 'pufferfish') {
+              c.puffedTimer = 5.0;
+              renderer.spawnRing(c.x, c.y, '#e58359', 42);
+              renderer.spawnFx(c.x, c.y - 24, 'warn', '🐡 鼓气!');
+              store.unlockBadge('b_puffer');
+            } else if (c.speciesId === 'octopus') {
+              renderer.spawnInk(c.x, c.y);
+              c.tx = E.clamp(c.x + (c.x < pt.x ? -120 : 120), 50, D.LOGICAL_WIDTH - 50);
+              c.stateTimer = 2.0;
+            } else if (D.getSpecies(c.speciesId).locomotion === 'swim') {
+              c.tx = E.clamp(c.x + (c.x < pt.x ? -95 : 95), 50, D.LOGICAL_WIDTH - 50);
+              c.stateTimer = 1.6;
+            }
           }
         }
       }
@@ -1088,7 +1110,10 @@
     const hooks = {
       unlockBadge: (id) => store.unlockBadge(id),
       unlockCodex: (id) => store.unlockCodex(id),
-      playSound: (name) => sound.play(name)
+      playSound: (name) => sound.play(name),
+      spawnFx: (x, y, kind, text) => renderer.spawnFx(x, y, kind, text),
+      spawnRing: (x, y, color, maxR) => renderer.spawnRing(x, y, color, maxR),
+      spawnInk: (x, y) => renderer.spawnInk(x, y)
     };
 
     function tick(now) {

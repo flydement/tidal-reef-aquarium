@@ -268,11 +268,13 @@
       c.age = (c.age || 0) + dt;
       c.stateTimer = Math.max(0, (c.stateTimer || 0) - dt);
       c.spawnCooldown = Math.max(0, (c.spawnCooldown || 0) - dt);
-      c.phase = (c.phase || 0) + dt * (sp.locomotion === 'pulse' ? 2.8 : 4.6);
+      c.puffedTimer = Math.max(0, (c.puffedTimer || 0) - dt);
+      c.punchCooldown = Math.max(0, (c.punchCooldown || 0) - dt);
+      c.phase = (c.phase || 0) + dt * (sp.locomotion === 'pulse' ? 2.8 : sp.locomotion === 'glide' ? 3.2 : 4.6);
 
-      // Growth from juvenile toward adult
-      if (c.scale < sp.baseScale) {
-        c.scale = Math.min(sp.baseScale, c.scale + 0.008 * dt);
+      // Initialize growth if loading older save
+      if (typeof c.growth !== 'number') {
+        c.growth = c.scale < sp.baseScale * 0.8 ? 18 : 78;
       }
 
       // Environmental suitability check
@@ -305,12 +307,17 @@
       if (sp.id === 'giant_kelp') {
         c.hunger = clamp(light.photoBoost > 0.25 ? c.hunger + 3.5 * dt : c.hunger - 0.35 * dt, 20, 100);
       } else {
-        const hungerDrain = (sp.locomotion === 'sessile' ? 0.18 : sp.guild === 'predator' ? 0.24 : 0.34) * dt;
+        const hungerDrain = (sp.locomotion === 'sessile' ? 0.18 : sp.guild === 'predator' ? 0.36 : 0.34) * dt;
         c.hunger = clamp(c.hunger - hungerDrain, 0, 100);
       }
       if (c.hunger < 25) {
         comfortTarget -= (25 - c.hunger) * 1.1;
         warnings.push('饥饿寻食中');
+      }
+
+      // Mandarinfish niche bonus: grazes micro-copepods on mature live rocks
+      if (c.speciesId === 'mandarinfish' && tank.hardscapes.some(h => h.type === 'live_rock')) {
+        c.hunger = clamp(c.hunger + 0.18 * dt, 0, 100);
       }
 
       // Sessile Cnidarian Space Competition (Sea Anemone vs Staghorn Coral < 55px)
@@ -335,6 +342,24 @@
       c.warnings = warnings;
       c.comfort = clamp(c.comfort + (comfortTarget - c.comfort) * 0.25 * dt, 0, 100);
 
+      // === BIOLOGICAL GROWTH SIMULATION ===
+      const prevStage = D.getGrowthStage(c.growth);
+      if (c.comfort >= 62 && c.hunger >= 38 && c.growth < 100) {
+        const speedMult = c.growth < 35 ? 0.65 : c.growth < 75 ? 0.45 : 0.25;
+        const qualityMult = (c.comfort / 100) * (0.7 + (c.hunger / 100) * 0.6);
+        c.growth = clamp(c.growth + speedMult * qualityMult * dt, 0, 100);
+      }
+      const nextStage = D.getGrowthStage(c.growth);
+      if (nextStage.id !== prevStage.id) {
+        pushLog(tank, `🌱 成长蜕变：${c.customName || sp.name} 已步入【${nextStage.name}】！`, 'good');
+        hooks && hooks.unlockBadge && hooks.unlockBadge('b_growth');
+        hooks && hooks.spawnFx && hooks.spawnFx(c.x, c.y - 24, 'good', `🌱 ${nextStage.name}`);
+        hooks && hooks.playSound && hooks.playSound('chime');
+      }
+      // Smoothly map growth 0..100 to physical scale (0.52x -> 1.14x of baseScale)
+      const targetScale = sp.baseScale * (0.52 + (c.growth / 100) * 0.62);
+      c.scale += (targetScale - c.scale) * Math.min(1, 3 * dt);
+
       // Health recovery or gentle decline under severe stress (never instant sudden death)
       if (c.comfort >= 60 && c.hunger >= 25) {
         c.health = clamp(c.health + 1.2 * dt, 0, 100);
@@ -344,22 +369,29 @@
 
       totalComfort += c.comfort;
 
+      // Helper for food-driven growth boost
+      const applyMealGrowth = (amount) => {
+        if (c.growth < 100) {
+          c.growth = clamp(c.growth + amount, 0, 100);
+          hooks && hooks.spawnFx && hooks.spawnFx(c.x, c.y - 18, 'good', `+成长`);
+        }
+      };
+
       // === SESSILE LOCOMOTION ===
       if (sp.locomotion === 'sessile') {
-        // Gentle feeding from drifting brine shrimp or shrimp meat nearby
         if (c.speciesId !== 'giant_kelp') {
           for (let fi = tank.foods.length - 1; fi >= 0; fi--) {
             const f = tank.foods[fi];
             if (sp.diet.includes(f.type) && dist(c.x, c.y, f.x, f.y) < 34) {
               c.hunger = clamp(c.hunger + D.getFood(f.type).nutrition, 0, 100);
+              applyMealGrowth(5.5);
               c.state = 'symbiosis';
-              c.stateText = '触手捕获浮游饵料';
+              c.stateText = '触手捕获浮游饵料并缓慢生长';
               tank.foods.splice(fi, 1);
               break;
             }
           }
         }
-        // Check Clownfish mutualism boost
         if (c.speciesId === 'sea_anemone') {
           const hosted = tank.creatures.some(o => o.speciesId === 'clownfish' && dist(o.x, o.y, c.x, c.y) < 62);
           if (hosted) {
@@ -383,31 +415,45 @@
       // === MOBILE CREATURE AI ===
       let targetX = c.tx ?? c.x;
       let targetY = c.ty ?? c.y;
-      let moveSpeed = sp.speed;
+      let moveSpeed = sp.speed * (0.85 + (c.growth / 100) * 0.25);
 
       const minY = sp.locomotion === 'bottom' ? D.SAND_TOP_Y + 4
+        : sp.locomotion === 'glide' ? D.SAND_TOP_Y - 125
         : sp.locomotion === 'bottom_glass' ? surfaceY + 40
         : surfaceY + 30;
       const maxY = sp.locomotion === 'bottom' ? D.SAND_TOP_Y + 26
+        : sp.locomotion === 'glide' ? D.SAND_TOP_Y - 22
         : sp.locomotion === 'bottom_glass' ? D.SAND_TOP_Y + 20
         : D.SAND_TOP_Y - 16;
 
-      // 1. Check if fleeing from a stalking predator or territorial chase
+      // 1. Check if fleeing from a stalking predator
       let activeThreat = null;
-      if (sp.sizeTier === 1 && sp.id !== 'sea_urchin' && sp.id !== 'hermit_crab' && sp.id !== 'red_starfish') {
+      if (sp.id !== 'sea_urchin' && sp.id !== 'red_starfish') {
         for (const p of predators) {
-          if (p.state === 'hunting' && p.targetId === c.id && dist(c.x, c.y, p.x, p.y) < 190) {
+          if (p !== c && p.state === 'hunting' && p.targetId === c.id && dist(c.x, c.y, p.x, p.y) < 210) {
             activeThreat = p;
             break;
           }
         }
       }
 
+      // Pufferfish inflates to deter threats!
+      if (activeThreat && c.speciesId === 'pufferfish') {
+        c.puffedTimer = 5.5;
+        c.state = 'chasing';
+        c.stateText = '鼓气成圆球逼退掠食者！';
+        activeThreat.state = 'idle';
+        activeThreat.targetId = null;
+        hooks && hooks.unlockBadge && hooks.unlockBadge('b_puffer');
+        hooks && hooks.spawnRing && hooks.spawnRing(c.x, c.y, '#e58359', 48);
+        pushLog(tank, `🐡 防御反制：狗头河豚鼓气成带刺圆球，成功吓退了 ${D.getSpecies(activeThreat.speciesId).name}`, 'good');
+        activeThreat = null;
+      }
+
       if (activeThreat) {
         c.state = 'fleeing';
         c.stateText = `躲避 ${D.getSpecies(activeThreat.speciesId).name} 追击`;
-        moveSpeed = sp.speed * 1.48;
-        // Seek best refuge: Clownfish -> Anemone; otherwise -> Kelp or Hardscape arch/rock
+        moveSpeed = sp.speed * 1.52;
         let refuge = null;
         if (c.speciesId === 'clownfish' && anemones.length > 0) {
           refuge = anemones[0];
@@ -424,29 +470,37 @@
           targetY = surfaceY + 50;
         }
       } else {
-        // 2. Predator hunting check
+        // 2. Predator hunting & ambush logic
         let handled = false;
-        if (sp.guild === 'predator') {
+        if (sp.guild === 'predator' || c.speciesId === 'mantis_shrimp') {
           const isNightOrDim = light.id === 'moonlight' || light.id === 'off' || light.id === 'actinic' || light.id === 'sunset';
-          // Hungry predator seeks shrimp_meat first, then stalks small unprotected prey
           const meat = tank.foods.find(f => sp.diet.includes(f.type));
-          if (meat && c.hunger < 85) {
+          if (meat && c.hunger < 86) {
             c.state = 'foraging';
             c.stateText = '循着肉香游向鲜虾肉';
             targetX = meat.x;
-            targetY = meat.y;
-            moveSpeed = sp.speed * 1.35;
+            targetY = clamp(meat.y, minY, maxY);
+            moveSpeed = sp.speed * 1.38;
             handled = true;
-          } else if (c.hunger < 42) {
-            // Find vulnerable tier-1 swimmer outside shelter
+          } else if (c.hunger < 54 && c.growth >= 35) {
+            // Predator selects species-appropriate prey
             const prey = tank.creatures.find(o => {
               if (o === c) return false;
               const osp = D.getSpecies(o.speciesId);
-              if (osp.sizeTier !== 1 || osp.locomotion === 'sessile') return false;
-              if (o.speciesId === 'sea_urchin' || o.speciesId === 'hermit_crab' || o.speciesId === 'red_starfish') return false;
-              // Protected inside anemone?
+              if (osp.locomotion === 'sessile' || o.speciesId === 'sea_urchin' || o.speciesId === 'red_starfish') return false;
+              if (o.speciesId === 'pufferfish' && o.puffedTimer > 0) return false;
+
+              // Niche-specific prey matching
+              const isCrustaceanHunter = c.speciesId === 'octopus' || c.speciesId === 'mantis_shrimp' || c.speciesId === 'pufferfish';
+              if (isCrustaceanHunter) {
+                if (o.speciesId !== 'hermit_crab' && o.speciesId !== 'cleaner_shrimp') return false;
+              } else {
+                if (osp.sizeTier !== 1) return false;
+                if (o.speciesId === 'hermit_crab') return false;
+              }
+
+              // Refuge protection checks
               if (o.speciesId === 'clownfish' && anemones.some(a => dist(o.x, o.y, a.x, a.y) < 52)) return false;
-              // Protected inside kelp/rock?
               if (kelpOrCorals.some(k => k.speciesId === 'giant_kelp' && dist(o.x, o.y, k.x, k.y) < 42)) return false;
               return true;
             });
@@ -454,29 +508,31 @@
             if (prey) {
               c.state = 'hunting';
               c.targetId = prey.id;
-              c.stateText = `饥饿潜行盯上 ${D.getSpecies(prey.speciesId).name}`;
+              c.stateText = `饥饿潜猎盯上 ${D.getSpecies(prey.speciesId).name}`;
               targetX = prey.x;
-              targetY = prey.y;
-              moveSpeed = sp.speed * 1.25;
+              targetY = clamp(prey.y, minY, maxY);
+              const dPrey = dist(c.x, c.y, prey.x, prey.y);
+              moveSpeed = dPrey < 95 ? sp.speed * 1.55 : sp.speed * 1.22;
               handled = true;
 
-              if (Math.random() < 0.05 * dt) {
-                pushLog(tank, `⚠️ ${sp.name} 饥饿中，正在尾随 ${D.getSpecies(prey.speciesId).name}！请尽快投喂鲜虾肉`, 'warn');
+              if (Math.random() < 0.06 * dt) {
+                pushLog(tank, `⚠️ 捕食警戒：${sp.name} 正在潜行追逐 ${D.getSpecies(prey.speciesId).name}！投喂虾肉可化解`, 'warn');
               }
 
-              // Capture only if critically hungry (< 18) and prey hasn't reached rock/anemone refuge
-              const inRefuge = tank.hardscapes.some(h => dist(prey.x, prey.y, h.x, h.y) < 48)
+              const inRefuge = tank.hardscapes.some(h => dist(prey.x, prey.y, h.x, h.y) < 46)
                 || anemones.some(a => dist(prey.x, prey.y, a.x, a.y) < 52)
                 || kelpOrCorals.some(k => k.speciesId === 'giant_kelp' && dist(prey.x, prey.y, k.x, k.y) < 44);
-              if (c.hunger < 18 && !inRefuge && dist(c.x, c.y, prey.x, prey.y) < 24) {
+              if (c.hunger < 30 && !inRefuge && dPrey < 26) {
                 const pIdx = tank.creatures.indexOf(prey);
                 if (pIdx !== -1) {
                   const preyName = D.getSpecies(prey.speciesId).name;
                   tank.creatures.splice(pIdx, 1);
-                  c.hunger = clamp(c.hunger + 58, 0, 100);
+                  c.hunger = clamp(c.hunger + 60, 0, 100);
+                  applyMealGrowth(9);
                   c.state = 'idle';
                   c.targetId = null;
-                  pushLog(tank, `🦈 食物链捕食：极度饥饿的 ${sp.name} 捕食了缺少掩体的 ${preyName}`, 'danger');
+                  hooks && hooks.spawnRing && hooks.spawnRing(prey.x, prey.y, '#e58359', 42);
+                  pushLog(tank, `🦈 自然食物链：饥饿的 ${sp.name} 成功捕食了缺少掩体的 ${preyName}`, 'danger');
                   hooks && hooks.playSound && hooks.playSound('splash');
                   continue;
                 }
@@ -484,15 +540,27 @@
             }
           }
 
-          if (!handled && c.speciesId === 'moray_eel' && !isNightOrDim && tank.hardscapes.length > 0 && c.hunger > 45) {
-            // Moray hides in rock arch/cave during bright daylight
-            const cave = tank.hardscapes[0];
-            c.state = 'hiding';
-            c.stateText = '白天蛰伏在礁石阴影中';
-            targetX = cave.x + Math.sin(tank.simTime * 0.5 + c.seed) * 26;
-            targetY = Math.min(maxY, cave.y + 8);
-            moveSpeed = sp.speed * 0.65;
-            handled = true;
+          // Moray Eel & Octopus rock cave competition!
+          if (!handled && (c.speciesId === 'moray_eel' || c.speciesId === 'octopus') && tank.hardscapes.length > 0) {
+            const rivalCaveHunter = tank.creatures.find(o => o !== c && (o.speciesId === 'moray_eel' || o.speciesId === 'octopus') && dist(c.x, c.y, o.x, o.y) < 70);
+            if (rivalCaveHunter && Math.random() < 0.12 * dt) {
+              c.state = 'chasing';
+              c.stateText = `与 ${D.getSpecies(rivalCaveHunter.speciesId).name} 争夺礁石洞穴`;
+              hooks && hooks.spawnRing && hooks.spawnRing(c.x, c.y, '#3fb6c9', 38);
+              if (c.speciesId === 'octopus') {
+                hooks && hooks.spawnInk && hooks.spawnInk(c.x, c.y);
+              }
+              pushLog(tank, `⚔️ 洞穴争夺：${sp.name} 与 ${D.getSpecies(rivalCaveHunter.speciesId).name} 在礁石洞口展开领地对峙`, 'warn');
+              handled = true;
+            } else if (c.speciesId === 'moray_eel' && !isNightOrDim && c.hunger > 45) {
+              const cave = tank.hardscapes[0];
+              c.state = 'hiding';
+              c.stateText = '白天蛰伏在礁石阴影中';
+              targetX = cave.x + Math.sin(tank.simTime * 0.5 + c.seed) * 26;
+              targetY = Math.min(maxY, cave.y + 8);
+              moveSpeed = sp.speed * 0.65;
+              handled = true;
+            }
           }
         }
 
@@ -514,14 +582,15 @@
             c.stateText = `追逐${D.getFood(bestFood.type).name}`;
             targetX = bestFood.x;
             targetY = clamp(bestFood.y, minY, maxY);
-            moveSpeed = sp.speed * (c.speciesId === 'blue_tang' ? 1.45 : 1.2);
+            moveSpeed = sp.speed * (c.speciesId === 'blue_tang' ? 1.48 : 1.22);
             handled = true;
 
-            if (bestD < 22) {
+            if (bestD < 24) {
               const fIdx = tank.foods.indexOf(bestFood);
               if (fIdx !== -1) {
                 tank.foods.splice(fIdx, 1);
                 c.hunger = clamp(c.hunger + D.getFood(bestFood.type).nutrition, 0, 100);
+                applyMealGrowth(6.5);
                 c.state = 'idle';
                 hooks && hooks.playSound && hooks.playSound('bubble');
               }
@@ -530,7 +599,7 @@
         }
 
         // 4. Algae grazing on glassAlgae spots (Blue Tang, Sea Urchin, Bicolor Blenny)
-        if (!handled && sp.diet.includes('glass_algae') && tank.glassAlgae.length > 0 && (c.hunger < 76 || Math.random() < 0.25)) {
+        if (!handled && sp.diet.includes('glass_algae') && tank.glassAlgae.length > 0 && (c.hunger < 78 || Math.random() < 0.25)) {
           let bestAlgae = null;
           let bestD = Infinity;
           for (const a of tank.glassAlgae) {
@@ -553,6 +622,7 @@
               if (bestAlgae.alpha <= 0.08) {
                 const aIdx = tank.glassAlgae.indexOf(bestAlgae);
                 if (aIdx !== -1) tank.glassAlgae.splice(aIdx, 1);
+                applyMealGrowth(4.5);
                 pushLog(tank, `🌿 ${sp.name} 啃干净了一处缸壁绿藻斑`, 'good');
               }
             }
@@ -597,8 +667,7 @@
           const stationRock = tank.hardscapes[0];
           const sx = stationRock ? stationRock.x : 580;
           const sy = stationRock ? clamp(stationRock.y - 10, minY, maxY) : D.SAND_TOP_Y - 18;
-          // Check if a fish is nearby to clean
-          const patient = tank.creatures.find(o => o !== c && D.getSpecies(o.speciesId).locomotion === 'swim' && dist(c.x, c.y, o.x, o.y) < 48);
+          const patient = tank.creatures.find(o => o !== c && (D.getSpecies(o.speciesId).locomotion === 'swim' || D.getSpecies(o.speciesId).locomotion === 'hover') && dist(c.x, c.y, o.x, o.y) < 50);
           if (patient) {
             c.state = 'cleaning';
             c.stateText = `正在为 ${D.getSpecies(patient.speciesId).name} 清洁体表`;
@@ -628,24 +697,46 @@
           handled = true;
         }
 
-        // 9. Territorial competition (Damselfish & Bicolor Blenny)
-        if (!handled && sp.guild === 'territorial' && territorialPressure) {
-          const rival = tank.creatures.find(o => o !== c && D.getSpecies(o.speciesId).sizeTier === 1 && D.getSpecies(o.speciesId).locomotion !== 'sessile' && dist(c.x, c.y, o.x, o.y) < 120);
+        // 9. Mantis Shrimp Sonic Punch & Territorial Defense
+        if (!handled && c.speciesId === 'mantis_shrimp' && c.punchCooldown <= 0) {
+          const intruder = tank.creatures.find(o => o !== c && (o.y > D.SAND_TOP_Y - 55) && D.getSpecies(o.speciesId).locomotion !== 'sessile' && dist(c.x, c.y, o.x, o.y) < 62);
+          if (intruder) {
+            c.punchCooldown = 6.5;
+            c.state = 'chasing';
+            c.stateText = `打出音爆拳驱离 ${D.getSpecies(intruder.speciesId).name}！`;
+            intruder.comfort = clamp(intruder.comfort - 8, 0, 100);
+            intruder.tx = clamp(intruder.x + (intruder.x < c.x ? -90 : 90), 50, D.LOGICAL_WIDTH - 50);
+            hooks && hooks.spawnRing && hooks.spawnRing((c.x + intruder.x) * 0.5, (c.y + intruder.y) * 0.5, '#3fb6c9', 54);
+            hooks && hooks.spawnFx && hooks.spawnFx(c.x, c.y - 20, 'warn', '💥 音爆拳');
+            hooks && hooks.unlockBadge && hooks.unlockBadge('b_puffer');
+            hooks && hooks.playSound && hooks.playSound('tap');
+            pushLog(tank, `💥 领地冲击：雀尾螳螂虾打出空化音爆拳，震退了靠近岩缝的 ${D.getSpecies(intruder.speciesId).name}`, 'warn');
+            handled = true;
+          }
+        }
+
+        // 10. Territorial competition (Damselfish & Bicolor Blenny)
+        if (!handled && sp.guild === 'territorial' && (territorialPressure || c.speciesId === 'damselfish')) {
+          const range = territorialPressure ? 135 : 68;
+          const rival = tank.creatures.find(o => o !== c && D.getSpecies(o.speciesId).sizeTier === 1 && D.getSpecies(o.speciesId).locomotion !== 'sessile' && dist(c.x, c.y, o.x, o.y) < range);
           if (rival) {
             c.state = 'chasing';
-            c.stateText = `领地庇护不足，驱赶 ${D.getSpecies(rival.speciesId).name}`;
+            c.stateText = territorialPressure
+              ? `领地庇护不足，驱赶 ${D.getSpecies(rival.speciesId).name}`
+              : `巡逻领地，轻啄驱离 ${D.getSpecies(rival.speciesId).name}`;
             targetX = rival.x;
             targetY = rival.y;
             moveSpeed = sp.speed * 1.25;
             rival.comfort = clamp(rival.comfort - 3.5 * dt, 0, 100);
-            if (Math.random() < 0.04 * dt) {
-              pushLog(tank, `⚔️ 领地竞争：岩洞庇护不足，${sp.name} 正在驱赶 ${D.getSpecies(rival.speciesId).name}`, 'warn');
+            if (dist(c.x, c.y, rival.x, rival.y) < 30 && Math.random() < 0.25 * dt) {
+              hooks && hooks.spawnRing && hooks.spawnRing(rival.x, rival.y, '#e58359', 26);
+              pushLog(tank, `⚔️ 领地竞争：${sp.name} 正在驱赶闯入领地的 ${D.getSpecies(rival.speciesId).name}`, 'warn');
             }
             handled = true;
           }
         }
 
-        // 10. Hermit crab tussle on sandbed
+        // 11. Hermit crab tussle on sandbed
         if (!handled && c.speciesId === 'hermit_crab') {
           const otherCrab = tank.creatures.find(o => o !== c && o.speciesId === 'hermit_crab' && dist(c.x, c.y, o.x, o.y) < 38);
           if (otherCrab) {
@@ -653,17 +744,20 @@
             c.stateText = '与同伴在底砂狭路碰壳推搡';
             targetX = clamp(c.x + (c.x < otherCrab.x ? -45 : 45), 40, D.LOGICAL_WIDTH - 40);
             targetY = clamp(D.SAND_TOP_Y + 12, minY, maxY);
-            if (Math.random() < 0.04 * dt) {
+            if (Math.random() < 0.05 * dt) {
+              hooks && hooks.spawnRing && hooks.spawnRing(c.x, c.y, '#d4683f', 22);
               pushLog(tank, '🐚 两只蓝脚寄居蟹在底砂狭路相逢，轻轻碰壳宣示地盘', 'info');
             }
             handled = true;
           }
         }
 
-        // 11. Default relaxed wandering
+        // 12. Default relaxed wandering
         if (!handled) {
           c.state = 'idle';
-          c.stateText = sp.locomotion === 'pulse' ? '随水流舒展伞盖律动'
+          c.stateText = c.puffedTimer > 0 ? '鼓气防御警戒中'
+            : sp.locomotion === 'pulse' ? '随水流舒展律动浮游'
+            : sp.locomotion === 'glide' ? '展开翼鳍贴近底砂滑翔'
             : sp.locomotion === 'bottom_glass' ? '贴着玻璃与底砂缓慢爬行'
             : sp.locomotion === 'perch' ? '蹲在礁石平台东张西望'
             : '在海缸中自在巡游';
@@ -671,10 +765,10 @@
           if (c.stateTimer <= 0 || dist(c.x, c.y, targetX, targetY) < 18) {
             c.stateTimer = 2.5 + Math.random() * 4.5;
             targetX = 56 + Math.random() * (D.LOGICAL_WIDTH - 112);
-            if (sp.locomotion === 'perch' && tank.hardscapes.length > 0 && Math.random() < 0.65) {
+            if ((sp.locomotion === 'perch' || c.speciesId === 'mandarinfish') && tank.hardscapes.length > 0 && Math.random() < 0.65) {
               const rock = tank.hardscapes[Math.floor(Math.random() * tank.hardscapes.length)];
-              targetX = clamp(rock.x + (Math.random() - 0.5) * 60, 56, D.LOGICAL_WIDTH - 56);
-              targetY = clamp(rock.y - 26, minY, maxY);
+              targetX = clamp(rock.x + (Math.random() - 0.5) * 75, 56, D.LOGICAL_WIDTH - 56);
+              targetY = clamp(rock.y - 24, minY, maxY);
             } else {
               targetY = minY + Math.random() * Math.max(12, maxY - minY);
             }
@@ -701,15 +795,15 @@
         c.y = clamp(c.y + Math.sin(c.phase) * 7 * dt, minY, maxY);
       }
 
-      // 12. Natural Spawning Check when harmony >= 82
-      if (tank.harmony >= 82 && tank.creatures.length < 18 && c.spawnCooldown <= 0 && c.hunger > 72 && c.comfort > 80 && c.scale >= sp.baseScale * 0.9 && sp.guild !== 'predator') {
-        const mate = tank.creatures.find(o => o !== c && o.speciesId === c.speciesId && o.spawnCooldown <= 0 && o.hunger > 70 && dist(c.x, c.y, o.x, o.y) < 60);
+      // 13. Natural Spawning Check when harmony >= 82 & both mates are Adult (growth >= 75)
+      if (tank.harmony >= 82 && tank.creatures.length < 18 && c.spawnCooldown <= 0 && c.hunger > 72 && c.comfort > 80 && c.growth >= 75 && sp.guild !== 'predator') {
+        const mate = tank.creatures.find(o => o !== c && o.speciesId === c.speciesId && o.spawnCooldown <= 0 && o.hunger > 70 && o.growth >= 75 && dist(c.x, c.y, o.x, o.y) < 60);
         if (mate && Math.random() < 0.008 * dt) {
           c.spawnCooldown = 240;
           mate.spawnCooldown = 240;
           const baby = createCreatureInstance(c.speciesId, c.x + 12, c.y + 8, true);
           tank.creatures.push(baby);
-          pushLog(tank, `✨ 生命新芽！稳定的生态孕育出了一只小${sp.name}`, 'good');
+          pushLog(tank, `✨ 生命新芽！稳定的生态孕育出了一只【幼体】${sp.name}`, 'good');
           hooks && hooks.unlockBadge && hooks.unlockBadge('b_spawn');
           hooks && hooks.unlockCodex && hooks.unlockCodex(c.speciesId);
           hooks && hooks.playSound && hooks.playSound('chime');
@@ -725,13 +819,23 @@
     tank.harmony = Math.round(clamp(rawHarmony, 5, 100));
   }
 
-  function createCreatureInstance(speciesId, x, y, isJuvenile) {
+  function createCreatureInstance(speciesId, x, y, isJuvenile, initialGrowth) {
     const sp = D.getSpecies(speciesId);
     const defaultY = sp.locomotion === 'sessile'
       ? D.SAND_TOP_Y - 12
       : sp.locomotion === 'bottom'
       ? D.SAND_TOP_Y + 12
+      : sp.locomotion === 'glide'
+      ? D.SAND_TOP_Y - 56
       : 190 + Math.random() * 210;
+
+    // Newly purchased creatures start as juveniles/young (15-28%) unless initialGrowth is explicitly passed
+    const growth = typeof initialGrowth === 'number'
+      ? initialGrowth
+      : isJuvenile
+      ? 5
+      : 18 + Math.round(Math.random() * 14);
+    const scale = sp.baseScale * (0.52 + (growth / 100) * 0.62);
 
     return {
       id: uid('cr'),
@@ -742,12 +846,15 @@
       tx: undefined,
       ty: undefined,
       dir: Math.random() < 0.5 ? 1 : -1,
-      scale: isJuvenile ? sp.baseScale * 0.56 : sp.baseScale,
+      growth,
+      scale,
       hunger: 84,
       comfort: 92,
       health: 98,
       age: 0,
       spawnCooldown: 90,
+      puffedTimer: 0,
+      punchCooldown: 0,
       phase: Math.random() * Math.PI * 2,
       seed: Math.random() * 100,
       state: 'idle',

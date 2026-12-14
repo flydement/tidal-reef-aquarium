@@ -29,8 +29,10 @@
         tool: 'observe'
       };
 
-      // Visual particle effects (ripples, hearts, sparkles)
+      // Visual particle effects (ripples, hearts, sparkles, shockwave rings, ink clouds)
       this.fx = [];
+      this.rings = [];
+      this.inkClouds = [];
     }
 
     resize() {
@@ -70,6 +72,16 @@
       this.fx.push({ x, y, kind, text: text || '', life: 1.0, maxLife: 1.0 });
     }
 
+    spawnRing(x, y, color, maxR) {
+      if (this.rings.length > 18) this.rings.shift();
+      this.rings.push({ x, y, color: color || '#3fb6c9', r: 8, maxR: maxR || 46, life: 1.0 });
+    }
+
+    spawnInk(x, y) {
+      if (this.inkClouds.length > 12) this.inkClouds.shift();
+      this.inkClouds.push({ x, y, r: 12, maxR: 56, life: 1.0 });
+    }
+
     stepVisuals(tank, dt) {
       // Update 1D wave physics
       const flowInfo = D.getFlow(tank.flow);
@@ -94,6 +106,23 @@
         p.life -= dt * 1.1;
         p.y -= 22 * dt;
         if (p.life <= 0) this.fx.splice(i, 1);
+      }
+
+      // Update shockwave/clash rings
+      for (let i = this.rings.length - 1; i >= 0; i--) {
+        const r = this.rings[i];
+        r.life -= dt * 1.8;
+        r.r += (r.maxR - r.r) * Math.min(1, 6 * dt);
+        if (r.life <= 0) this.rings.splice(i, 1);
+      }
+
+      // Update octopus ink clouds
+      for (let i = this.inkClouds.length - 1; i >= 0; i--) {
+        const c = this.inkClouds[i];
+        c.life -= dt * 0.45;
+        c.r += (c.maxR - c.r) * Math.min(1, 1.8 * dt);
+        c.y -= 5 * dt;
+        if (c.life <= 0) this.inkClouds.splice(i, 1);
       }
     }
 
@@ -261,8 +290,52 @@
       const mobile = tank.creatures
         .filter(c => D.getSpecies(c.speciesId).locomotion !== 'sessile')
         .sort((a, b) => a.y - b.y);
+
+      // Subtle dashed stalk line when a predator is actively hunting a prey
+      for (const c of mobile) {
+        if (c.state === 'hunting' && c.targetId) {
+          const prey = tank.creatures.find(o => o.id === c.targetId);
+          if (prey) {
+            ctx.save();
+            ctx.strokeStyle = 'rgba(229, 131, 89, 0.48)';
+            ctx.lineWidth = 1.6;
+            ctx.setLineDash([5, 5]);
+            ctx.beginPath();
+            ctx.moveTo(c.x, c.y);
+            ctx.lineTo(prey.x, prey.y);
+            ctx.stroke();
+            ctx.setLineDash([]);
+            ctx.restore();
+          }
+        }
+      }
+
+      // Octopus ink clouds behind creatures
+      for (const ink of this.inkClouds) {
+        const g = ctx.createRadialGradient(ink.x, ink.y, 2, ink.x, ink.y, ink.r);
+        g.addColorStop(0, `rgba(18, 22, 30, ${ink.life * 0.72})`);
+        g.addColorStop(0.6, `rgba(26, 34, 44, ${ink.life * 0.42})`);
+        g.addColorStop(1, 'rgba(18, 22, 30, 0)');
+        ctx.fillStyle = g;
+        ctx.beginPath();
+        ctx.arc(ink.x, ink.y, ink.r, 0, Math.PI * 2);
+        ctx.fill();
+      }
+
       for (const c of mobile) {
         this._drawCreature(ctx, c, t, light, selection && selection.creatureId === c.id);
+      }
+
+      // Shockwave & territorial clash rings
+      for (const r of this.rings) {
+        ctx.save();
+        ctx.globalAlpha = Math.max(0, r.life);
+        ctx.strokeStyle = r.color;
+        ctx.lineWidth = 2.4;
+        ctx.beginPath();
+        ctx.arc(r.x, r.y, r.r, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.restore();
       }
 
       // 11. O2 & Skimmer Bubbles
@@ -526,7 +599,6 @@
     }
 
     _drawCreature(ctx, c, t, light, isSelected) {
-      const sp = D.getSpecies(c.speciesId);
       ctx.save();
       ctx.translate(c.x, c.y);
 
@@ -541,20 +613,27 @@
       }
 
       ctx.scale((c.dir || 1) * c.scale, c.scale);
-      this.drawSpeciesShape(ctx, c.speciesId, c.phase || t * 4, light, c.seed || 0);
+      this.drawSpeciesShape(ctx, c.speciesId, c.phase || t * 4, light, c.seed || 0, c);
       ctx.restore();
 
-      // Status icon above creature if stressed or hunting
+      // Status icon above creature if hunting, chasing, or stressed
       if (c.state === 'hunting') {
         ctx.save();
-        ctx.fillStyle = '#ff7b61';
+        ctx.fillStyle = '#e58359';
         ctx.font = 'bold 14px sans-serif';
         ctx.textAlign = 'center';
         ctx.fillText('!', c.x, c.y - 28 * c.scale);
         ctx.restore();
+      } else if (c.state === 'chasing') {
+        ctx.save();
+        ctx.fillStyle = '#e58359';
+        ctx.font = 'bold 12px sans-serif';
+        ctx.textAlign = 'center';
+        ctx.fillText('⚔', c.x, c.y - 26 * c.scale);
+        ctx.restore();
       } else if (c.warnings && c.warnings.length > 0 && c.comfort < 55) {
         ctx.save();
-        ctx.fillStyle = '#f7cb68';
+        ctx.fillStyle = '#e58359';
         ctx.font = 'bold 12px sans-serif';
         ctx.textAlign = 'center';
         ctx.fillText('•', c.x, c.y - 24 * c.scale);
@@ -562,7 +641,7 @@
       }
     }
 
-    drawSpeciesShape(ctx, speciesId, phase, light, seed) {
+    drawSpeciesShape(ctx, speciesId, phase, light, seed, creature) {
       const sp = D.getSpecies(speciesId);
       const p = sp.palette;
       const sway = Math.sin(phase) * 0.14;
@@ -1040,6 +1119,215 @@
         ctx.beginPath();
         ctx.arc(10, -4, 1.6, 0, Math.PI * 2);
         ctx.fill();
+      } else if (speciesId === 'mandarinfish') {
+        // Broad blue-rimmed tail & dorsal fin
+        ctx.fillStyle = p.fin;
+        ctx.beginPath();
+        ctx.moveTo(-13, 0);
+        ctx.lineTo(-22, -7 + sway * 14);
+        ctx.lineTo(-22, 7 + sway * 14);
+        ctx.closePath();
+        ctx.fill();
+        ctx.beginPath();
+        ctx.ellipse(-2, -8, 9, 4, -0.15, 0, Math.PI * 2);
+        ctx.fill();
+        // Teal base body with psychedelic orange swirls
+        ctx.fillStyle = p.body;
+        ctx.beginPath();
+        ctx.ellipse(0, 0, 15, 8.2, 0, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.strokeStyle = p.stripe;
+        ctx.lineWidth = 2.6;
+        ctx.lineCap = 'round';
+        ctx.beginPath();
+        ctx.moveTo(-9, -4);
+        ctx.quadraticCurveTo(-2, 4, 4, -4);
+        ctx.moveTo(-6, 4);
+        ctx.quadraticCurveTo(2, -1, 9, 3);
+        ctx.stroke();
+        // Pectoral wing fin & bright eye
+        ctx.fillStyle = p.stripe;
+        ctx.beginPath();
+        ctx.ellipse(2, 4, 5, 2.8, 0.35 + sway, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = '#0e161d';
+        ctx.beginPath();
+        ctx.arc(9.5, -2, 1.8, 0, Math.PI * 2);
+        ctx.fill();
+      } else if (speciesId === 'manta_ray') {
+        const flap = Math.sin(phase) * 7;
+        // Whip tail
+        ctx.strokeStyle = p.body;
+        ctx.lineWidth = 2.4;
+        ctx.beginPath();
+        ctx.moveTo(-14, 1);
+        ctx.quadraticCurveTo(-28, 3 + sway * 12, -38, 0);
+        ctx.stroke();
+        // Diamond gliding disc
+        ctx.fillStyle = p.body;
+        ctx.beginPath();
+        ctx.moveTo(20, 0);
+        ctx.quadraticCurveTo(4, -14 - flap, -15, -3);
+        ctx.quadraticCurveTo(-18, 1, -15, 5);
+        ctx.quadraticCurveTo(4, 15 + flap * 0.8, 20, 0);
+        ctx.closePath();
+        ctx.fill();
+        // Luminous blue spots on dorsal disc
+        ctx.fillStyle = p.spot;
+        [[-2, -4], [5, -2], [-7, 2], [2, 4], [-1, 0]].forEach(([sx, sy]) => {
+          ctx.beginPath();
+          ctx.arc(sx, sy, 2.2, 0, Math.PI * 2);
+          ctx.fill();
+        });
+        ctx.fillStyle = '#121b22';
+        ctx.beginPath();
+        ctx.arc(12, -2, 1.4, 0, Math.PI * 2);
+        ctx.fill();
+      } else if (speciesId === 'nautilus') {
+        // Trailing soft tentacles
+        ctx.strokeStyle = p.tentacle;
+        ctx.lineWidth = 1.6;
+        for (let i = -3; i <= 3; i++) {
+          ctx.beginPath();
+          ctx.moveTo(8, i * 2 + 2);
+          ctx.quadraticCurveTo(17, i * 3 + Math.sin(phase + i) * 3, 24, i * 3.2 + 2);
+          ctx.stroke();
+        }
+        // Chambered spiral shell
+        ctx.fillStyle = p.shell;
+        ctx.beginPath();
+        ctx.arc(-2, -1, 15, 0, Math.PI * 2);
+        ctx.fill();
+        // Tiger stripes radiating across shell
+        ctx.strokeStyle = p.stripe;
+        ctx.lineWidth = 2.4;
+        for (let i = 0; i < 6; i++) {
+          const ang = -Math.PI * 0.85 + i * 0.36;
+          ctx.beginPath();
+          ctx.moveTo(-2, -1);
+          ctx.lineTo(-2 + Math.cos(ang) * 14, -1 + Math.sin(ang) * 14);
+          ctx.stroke();
+        }
+        // Inner spiral & pinhole eye
+        ctx.fillStyle = '#2d241e';
+        ctx.beginPath();
+        ctx.arc(-2, -1, 3.2, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = '#11161c';
+        ctx.beginPath();
+        ctx.arc(9, -2, 2.0, 0, Math.PI * 2);
+        ctx.fill();
+      } else if (speciesId === 'mantis_shrimp') {
+        // Tail fan
+        ctx.fillStyle = p.tail;
+        ctx.beginPath();
+        ctx.ellipse(-18, 2, 7, 4.5, -0.2, 0, Math.PI * 2);
+        ctx.fill();
+        // Vibrant crimson walking legs & smasher clubs
+        ctx.strokeStyle = p.leg;
+        ctx.lineWidth = 2.2;
+        ctx.lineCap = 'round';
+        for (let i = -2; i <= 2; i++) {
+          ctx.beginPath();
+          ctx.moveTo(i * 4.5, 4);
+          ctx.lineTo(i * 4.5 + 3, 12 + Math.sin(phase + i) * 2.2);
+          ctx.stroke();
+        }
+        // Raptorial punching clubs up front
+        ctx.fillStyle = p.leg;
+        ctx.beginPath();
+        ctx.arc(14, 5, 4.2, 0, Math.PI * 2);
+        ctx.fill();
+        // Segmented peacock-green armor body
+        ctx.fillStyle = p.body;
+        for (let s = -2; s <= 2; s++) {
+          ctx.beginPath();
+          ctx.ellipse(s * 5.2, Math.abs(s) * 0.4, 6.2, 5.2, 0, 0, Math.PI * 2);
+          ctx.fill();
+        }
+        // Prominent stalked compound eyes
+        ctx.fillStyle = '#3fb6c9';
+        ctx.beginPath();
+        ctx.arc(14, -5, 2.5, 0, Math.PI * 2);
+        ctx.arc(10, -6, 2.2, 0, Math.PI * 2);
+        ctx.fill();
+      } else if (speciesId === 'pufferfish') {
+        const puffed = creature && creature.puffedTimer > 0;
+        const rx = puffed ? 22 : 15;
+        const ry = puffed ? 21 : 11;
+        // Small fluttering tail
+        ctx.fillStyle = p.body;
+        ctx.beginPath();
+        ctx.moveTo(-rx + 2, 0);
+        ctx.lineTo(-rx - 9, -6 + sway * 16);
+        ctx.lineTo(-rx - 9, 6 + sway * 16);
+        ctx.closePath();
+        ctx.fill();
+        // Spines when puffed!
+        if (puffed) {
+          ctx.strokeStyle = p.belly;
+          ctx.lineWidth = 1.8;
+          for (let i = 0; i < 16; i++) {
+            const ang = (i / 16) * Math.PI * 2;
+            ctx.beginPath();
+            ctx.moveTo(Math.cos(ang) * (rx - 2), Math.sin(ang) * (ry - 2));
+            ctx.lineTo(Math.cos(ang) * (rx + 6), Math.sin(ang) * (ry + 6));
+            ctx.stroke();
+          }
+        }
+        // Round body & cream belly
+        ctx.fillStyle = p.body;
+        ctx.beginPath();
+        ctx.ellipse(0, 0, rx, ry, 0, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = p.belly;
+        ctx.beginPath();
+        ctx.ellipse(1, ry * 0.36, rx * 0.78, ry * 0.52, 0, 0, Math.PI * 2);
+        ctx.fill();
+        // Cute speckles & big glossy eye
+        ctx.fillStyle = p.spot;
+        [[-6, -4], [0, -6], [5, -3]].forEach(([sx, sy]) => {
+          ctx.beginPath();
+          ctx.arc(sx, sy, 1.8, 0, Math.PI * 2);
+          ctx.fill();
+        });
+        ctx.fillStyle = '#121820';
+        ctx.beginPath();
+        ctx.arc(rx * 0.56, -3, 2.5, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = '#ffffff';
+        ctx.beginPath();
+        ctx.arc(rx * 0.56 + 0.8, -3.7, 0.9, 0, Math.PI * 2);
+        ctx.fill();
+      } else if (speciesId === 'octopus') {
+        // Subtle camouflage shift when hiding/hunting near sandbed
+        const camou = creature && (creature.state === 'hunting' || creature.state === 'hiding');
+        const mainColor = camou ? p.camo : p.body;
+        // 8 undulating arms
+        ctx.strokeStyle = mainColor;
+        ctx.lineWidth = 3.8;
+        ctx.lineCap = 'round';
+        for (let i = -3; i <= 3; i++) {
+          const bx = i * 3.5;
+          const tipX = bx * 2.2 + Math.sin(phase + i * 0.9) * 8;
+          const tipY = 20 + Math.cos(phase + i) * 4;
+          ctx.beginPath();
+          ctx.moveTo(bx, 4);
+          ctx.quadraticCurveTo(bx * 1.4, 13, tipX, tipY);
+          ctx.stroke();
+        }
+        // Bulbous mantle dome
+        ctx.fillStyle = mainColor;
+        ctx.beginPath();
+        ctx.ellipse(-2, -6, 13, 12, -0.25, 0, Math.PI * 2);
+        ctx.fill();
+        // Expressive horizontal-pupil eyes
+        ctx.fillStyle = p.sucker;
+        ctx.beginPath();
+        ctx.arc(5, -2, 3.0, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = '#14191e';
+        ctx.fillRect(3.5, -2.7, 3.2, 1.4);
       }
     }
 

@@ -157,12 +157,27 @@
     }
   ];
 
+  const GROWTH_STAGES = [
+    { id: 'juvenile', name: '幼体期', minGrowth: 0, maxGrowth: 35, scaleMult: 0.54, desc: '体型娇小，需多进食与稳定水质才能茁壮成长' },
+    { id: 'subadult', name: '成长期', minGrowth: 35, maxGrowth: 75, scaleMult: 0.78, desc: '体色渐深、食量旺盛，开始展现领地与觅食习性' },
+    { id: 'adult', name: '成年期', minGrowth: 75, maxGrowth: 100, scaleMult: 1.0, desc: '体态饱满、具备繁殖能力与完整生态位表现' },
+    { id: 'elder', name: '盛期霸主', minGrowth: 100, maxGrowth: 101, scaleMult: 1.14, desc: '缸内元老级居民，体色最艳且在生态竞争中占据优势' }
+  ];
+
+  function getGrowthStage(growth) {
+    const g = growth || 0;
+    if (g >= 100) return GROWTH_STAGES[3];
+    if (g >= 75) return GROWTH_STAGES[2];
+    if (g >= 35) return GROWTH_STAGES[1];
+    return GROWTH_STAGES[0];
+  }
+
   const BIOTOPES = [
     {
       id: 'coral_reef',
       name: '浅海珊瑚礁',
       subtitle: '25.5°C · 盐度 1.025 · 潮汐光照',
-      desc: '温暖清澈的热带浅海，小丑鱼与海葵共生、医生虾设站清洁。',
+      desc: '温暖清澈的热带浅海，小丑鱼与海葵共生、麒麟鱼漫步活石、医生虾设站清洁。',
       temp: 25.5,
       salinity: 1.025,
       flow: 2,
@@ -173,20 +188,21 @@
         { type: 'reef_arch', x: 645, y: SAND_TOP_Y - 52, flipped: false }
       ],
       starterSpecies: [
-        { speciesId: 'sea_anemone', x: 245, y: SAND_TOP_Y - 68 },
-        { speciesId: 'staghorn_coral', x: 735, y: SAND_TOP_Y - 12 },
-        { speciesId: 'clownfish', x: 265, y: 360 },
-        { speciesId: 'clownfish', x: 295, y: 382 },
-        { speciesId: 'blue_tang', x: 520, y: 270 },
-        { speciesId: 'cleaner_shrimp', x: 615, y: SAND_TOP_Y - 18 },
-        { speciesId: 'hermit_crab', x: 430, y: SAND_TOP_Y + 6 }
+        { speciesId: 'sea_anemone', x: 245, y: SAND_TOP_Y - 68, growth: 82 },
+        { speciesId: 'staghorn_coral', x: 735, y: SAND_TOP_Y - 12, growth: 60 },
+        { speciesId: 'clownfish', x: 265, y: 360, growth: 85 },
+        { speciesId: 'clownfish', x: 295, y: 382, growth: 24 },
+        { speciesId: 'blue_tang', x: 520, y: 270, growth: 55 },
+        { speciesId: 'mandarinfish', x: 350, y: 455, growth: 40 },
+        { speciesId: 'cleaner_shrimp', x: 615, y: SAND_TOP_Y - 18, growth: 80 },
+        { speciesId: 'hermit_crab', x: 430, y: SAND_TOP_Y + 6, growth: 70 }
       ]
     },
     {
       id: 'kelp_forest',
       name: '温带巨藻林',
       subtitle: '18.5°C · 盐度 1.024 · 涌浪富氧',
-      desc: '凉爽涌动的巨藻海域，海藻吸收硝酸盐吐出氧气，海马勾尾攀附其间。',
+      desc: '凉爽涌动的巨藻海域，海藻吸收硝酸盐吐出氧气，海马攀附其间、迷你蝠鲼贴砂滑翔。',
       temp: 18.5,
       salinity: 1.024,
       flow: 3,
@@ -197,20 +213,21 @@
         { type: 'sunken_wood', x: 660, y: SAND_TOP_Y - 40, flipped: false }
       ],
       starterSpecies: [
-        { speciesId: 'giant_kelp', x: 185, y: SAND_TOP_Y + 2 },
-        { speciesId: 'giant_kelp', x: 455, y: SAND_TOP_Y + 4 },
-        { speciesId: 'giant_kelp', x: 785, y: SAND_TOP_Y + 2 },
-        { speciesId: 'seahorse', x: 215, y: 310 },
-        { speciesId: 'seahorse', x: 475, y: 335 },
-        { speciesId: 'sea_urchin', x: 345, y: SAND_TOP_Y + 6 },
-        { speciesId: 'bicolor_blenny', x: 625, y: SAND_TOP_Y - 48 }
+        { speciesId: 'giant_kelp', x: 185, y: SAND_TOP_Y + 2, growth: 80 },
+        { speciesId: 'giant_kelp', x: 455, y: SAND_TOP_Y + 4, growth: 45 },
+        { speciesId: 'giant_kelp', x: 785, y: SAND_TOP_Y + 2, growth: 90 },
+        { speciesId: 'seahorse', x: 215, y: 310, growth: 75 },
+        { speciesId: 'seahorse', x: 475, y: 335, growth: 25 },
+        { speciesId: 'manta_ray', x: 540, y: 435, growth: 60 },
+        { speciesId: 'sea_urchin', x: 345, y: SAND_TOP_Y + 6, growth: 82 },
+        { speciesId: 'bicolor_blenny', x: 625, y: SAND_TOP_Y - 48, growth: 78 }
       ]
     },
     {
       id: 'rockpool',
       name: '海岸潮间带',
       subtitle: '22.0°C · 盐度 1.023 · 暖阳碎石',
-      desc: '海岸礁池的微缩世界，寄居蟹、海星、虾虎与雀鲷围绕岩缝展开地盘博弈。',
+      desc: '海岸礁池的竞争舞台：螳螂虾守卫石缝、章鱼拟态潜猎、河豚受惊鼓气、雀鲷与寄居蟹争抢地盘。',
       temp: 22.0,
       salinity: 1.023,
       flow: 2,
@@ -221,20 +238,20 @@
         { type: 'giant_clam', x: 700, y: SAND_TOP_Y - 14, flipped: false }
       ],
       starterSpecies: [
-        { speciesId: 'sea_anemone', x: 705, y: SAND_TOP_Y - 24 },
-        { speciesId: 'damselfish', x: 430, y: 310 },
-        { speciesId: 'bicolor_blenny', x: 350, y: SAND_TOP_Y - 12 },
-        { speciesId: 'hermit_crab', x: 245, y: SAND_TOP_Y + 8 },
-        { speciesId: 'hermit_crab', x: 545, y: SAND_TOP_Y + 6 },
-        { speciesId: 'red_starfish', x: 810, y: SAND_TOP_Y - 25 },
-        { speciesId: 'sea_urchin', x: 615, y: SAND_TOP_Y + 4 }
+        { speciesId: 'sea_anemone', x: 705, y: SAND_TOP_Y - 24, growth: 75 },
+        { speciesId: 'damselfish', x: 430, y: 310, growth: 78 },
+        { speciesId: 'pufferfish', x: 550, y: 270, growth: 52 },
+        { speciesId: 'mantis_shrimp', x: 335, y: SAND_TOP_Y + 8, growth: 80 },
+        { speciesId: 'octopus', x: 650, y: SAND_TOP_Y - 4, growth: 65 },
+        { speciesId: 'hermit_crab', x: 245, y: SAND_TOP_Y + 8, growth: 80 },
+        { speciesId: 'red_starfish', x: 810, y: SAND_TOP_Y - 25, growth: 75 }
       ]
     },
     {
       id: 'deep_abyss',
       name: '微光深海沟',
       subtitle: '13.0°C · 盐度 1.026 · 缓流暗光',
-      desc: '冰冷幽静的中深层海沟，热泉冒泡，水母、海鳗与发光鮟鱇鱼在蓝光下幽幽游弋。',
+      desc: '冰冷幽静的中深层海沟，热泉冒泡，鹦鹉螺、水母、海鳗与发光鮟鱇鱼在蓝光下上演深海食物链。',
       temp: 13.0,
       salinity: 1.026,
       flow: 1,
@@ -245,11 +262,11 @@
         { type: 'sunken_wood', x: 660, y: SAND_TOP_Y - 42, flipped: true }
       ],
       starterSpecies: [
-        { speciesId: 'staghorn_coral', x: 375, y: SAND_TOP_Y - 2 },
-        { speciesId: 'moon_jelly', x: 310, y: 210 },
-        { speciesId: 'moon_jelly', x: 520, y: 175 },
-        { speciesId: 'moray_eel', x: 645, y: SAND_TOP_Y - 16 },
-        { speciesId: 'anglerfish', x: 745, y: 345 }
+        { speciesId: 'staghorn_coral', x: 375, y: SAND_TOP_Y - 2, growth: 78 },
+        { speciesId: 'moon_jelly', x: 310, y: 210, growth: 72 },
+        { speciesId: 'nautilus', x: 485, y: 245, growth: 64 },
+        { speciesId: 'moray_eel', x: 645, y: SAND_TOP_Y - 16, growth: 84 },
+        { speciesId: 'anglerfish', x: 745, y: 345, growth: 86 }
       ]
     }
   ];
@@ -597,6 +614,132 @@
       desc: '栖息于深海冷水的奇特猎手，额前吻触手末端悬着一盏散发蓝绿磷光的小灯笼。',
       ecologyNote: '冷水诱捕：仅适宜 10–19°C 冷水缸；在暗光下灯笼亮度增强，饥饿时会借微光诱捕小型鱼。',
       palette: { body: '#2c2938', belly: '#3e3b4e', lure: '#7df9e8', tooth: '#edece4' }
+    },
+    {
+      id: 'mandarinfish',
+      name: '七彩麒麟鱼',
+      enName: 'Synchiropus splendidus',
+      guild: 'community',
+      cost: 58,
+      tempRange: [22, 28],
+      salinityRange: [1.022, 1.026],
+      flowRange: [0, 2],
+      diet: ['brine_shrimp'],
+      locomotion: 'hover',
+      sizeTier: 1,
+      bioload: 0.55,
+      nocturnal: false,
+      baseScale: 0.94,
+      speed: 38,
+      tags: ['活石微虫猎手', '慢食竞争'],
+      desc: '身披蓝绿橙交织迷幻斑纹的珊瑚礁精灵，偏爱贴近多孔活石啄食微小浮游生物。',
+      ecologyNote: '微生态竞争：游速从容、容易被蓝吊与雀鲷抢走丰年虾，依赖活石丰沛的成熟生态。',
+      palette: { body: '#1f9aa8', stripe: '#f27d3c', fin: '#226499' }
+    },
+    {
+      id: 'manta_ray',
+      name: '蓝点迷你蝠鲼',
+      enName: 'Taeniura lymma',
+      guild: 'community',
+      cost: 76,
+      tempRange: [16, 26],
+      salinityRange: [1.022, 1.027],
+      flowRange: [1, 3],
+      diet: ['brine_shrimp', 'shrimp_meat'],
+      locomotion: 'glide',
+      sizeTier: 2,
+      bioload: 1.15,
+      nocturnal: false,
+      baseScale: 1.08,
+      speed: 52,
+      tags: ['贴砂滑翔', '滤食浮游'],
+      desc: '宽阔翼鳍如绸缎般起伏滑翔于底砂之上，背甲缀满亮青色斑点。',
+      ecologyNote: '底床巡航：贴砂翻动残屑防止死水区，与底栖虾蟹共同争夺沉底浮游与虾肉。',
+      palette: { body: '#8f9a78', spot: '#3dc9db', belly: '#e4decb' }
+    },
+    {
+      id: 'nautilus',
+      name: '古海鹦鹉螺',
+      enName: 'Nautilus pompilius',
+      guild: 'community',
+      cost: 72,
+      tempRange: [11, 21],
+      salinityRange: [1.023, 1.027],
+      flowRange: [0, 2],
+      diet: ['shrimp_meat', 'brine_shrimp'],
+      locomotion: 'pulse',
+      sizeTier: 2,
+      bioload: 0.75,
+      nocturnal: true,
+      baseScale: 1.0,
+      speed: 28,
+      tags: ['活化石', '冷水喷水推进'],
+      desc: '背负黄金螺旋虎纹外壳的古老头足生物，靠漏斗喷水在冷海深处优雅倒退浮游。',
+      ecologyNote: '深海食腐：适宜凉水与弱光环境，能与水母和平共处，偏好拾取沉落虾肉。',
+      palette: { shell: '#efe5d1', stripe: '#a65336', tentacle: '#d9c6a8' }
+    },
+    {
+      id: 'mantis_shrimp',
+      name: '雀尾螳螂虾',
+      enName: 'Odontodactylus scyllarus',
+      guild: 'territorial',
+      cost: 68,
+      tempRange: [20, 28],
+      salinityRange: [1.022, 1.027],
+      flowRange: [0, 3],
+      diet: ['shrimp_meat'],
+      locomotion: 'bottom',
+      sizeTier: 2,
+      bioload: 0.85,
+      nocturnal: false,
+      baseScale: 1.0,
+      speed: 54,
+      tags: ['空化音爆拳', '石缝霸主'],
+      desc: '身披孔雀绿与绯红甲壳的礁岩拳手，一对复眼灵活转动，守卫底砂岩缝领地。',
+      ecologyNote: '激烈竞争与捕食：遇底栖入侵者会打出音爆冲击波驱离；极度饥饿时会伏击寄居蟹与小型甲壳类！',
+      palette: { body: '#238c76', leg: '#e0583c', tail: '#2877a8' }
+    },
+    {
+      id: 'pufferfish',
+      name: '狗头河豚',
+      enName: 'Arothron nigropunctatus',
+      guild: 'predator',
+      cost: 74,
+      tempRange: [21, 28],
+      salinityRange: [1.022, 1.027],
+      flowRange: [0, 2],
+      diet: ['shrimp_meat', 'brine_shrimp'],
+      locomotion: 'hover',
+      sizeTier: 2,
+      bioload: 1.2,
+      nocturnal: false,
+      baseScale: 1.02,
+      speed: 48,
+      tags: ['受惊鼓气防御', '硬壳克星'],
+      desc: '圆滚滚的呆萌河豚，遇到惊吓或掠食者威胁时会瞬间吸水膨胀成带刺圆球！',
+      ecologyNote: '防御反制与竞争：鼓气状态可逼退大型掠食者；饥饿时会盯上底砂的寄居蟹争夺食物。',
+      palette: { body: '#d8b772', belly: '#f4ebd4', spot: '#4c463c' }
+    },
+    {
+      id: 'octopus',
+      name: '拟态小章鱼',
+      enName: 'Octopus vulgaris',
+      guild: 'predator',
+      cost: 86,
+      tempRange: [16, 26],
+      salinityRange: [1.023, 1.027],
+      flowRange: [0, 2],
+      diet: ['shrimp_meat'],
+      locomotion: 'crawl_rock',
+      sizeTier: 2,
+      bioload: 1.25,
+      nocturnal: true,
+      baseScale: 1.05,
+      speed: 62,
+      tags: ['拟态变色', '喷墨脱身', '伏击猎手'],
+      desc: '机敏的八腕头足大师，能随底砂与光线变幻肤色，受惊时喷出一团墨汁瞬间溜走。',
+      ecologyNote: '高智商博弈：会与雪花海鳗争夺岩洞庇护，饥饿时悄然伏击底栖虾蟹。',
+      palette: { body: '#b85c44', camo: '#6e7c74', sucker: '#f0d8c8' }
     }
   ];
 
@@ -617,7 +760,9 @@
     { id: 'b_peace_caves', name: '和平礁区', desc: '用充足的活石与拱门洞穴平息领地鱼的争斗' },
     { id: 'b_spawn', name: '生命初啼', desc: '高生态和谐度下，一对健康海洋生物自然繁衍幼体' },
     { id: 'b_predator_tamed', name: '共舞深渊', desc: '喂饱大型掠食者并与小型鱼共存超过 2 分钟' },
-    { id: 'b_all_biotopes', name: '四海巡礼', desc: '在四个生态环境之间切换或探索过不同海域' }
+    { id: 'b_all_biotopes', name: '四海巡礼', desc: '在四个生态环境之间切换或探索过不同海域' },
+    { id: 'b_growth', name: '破茧成长', desc: '见证任意海洋生物在缸内完成生命阶段蜕变' },
+    { id: 'b_puffer', name: '圆滚防御', desc: '观察到狗头河豚鼓气防御或螳螂虾打出音爆拳' }
   ];
 
   function getSpecies(id) {
@@ -658,10 +803,12 @@
     SUBSTRATES,
     HARDSCAPES,
     FOODS,
+    GROWTH_STAGES,
     BIOTOPES,
     SPECIES,
     QUEST_TEMPLATES,
     BADGES,
+    getGrowthStage,
     getSpecies,
     getHardscape,
     getSubstrate,
@@ -671,3 +818,4 @@
     getBiotope
   };
 })(window);
+

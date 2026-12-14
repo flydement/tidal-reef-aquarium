@@ -39,7 +39,7 @@
         tank.hardscapes.push(E.createHardscapeInstance(h.type, h.x, h.y, h.flipped));
       }
       for (const s of bio.starterSpecies) {
-        tank.creatures.push(E.createCreatureInstance(s.speciesId, s.x, s.y, false));
+        tank.creatures.push(E.createCreatureInstance(s.speciesId, s.x, s.y, false, s.growth));
       }
       if (biotopeId === 'coral_reef') {
         tank.glassAlgae.push(
@@ -252,7 +252,7 @@
           tank.hardscapes.push(E.createHardscapeInstance(h.type, h.x, h.y, h.flipped));
         }
         for (const s of bio.starterSpecies) {
-          tank.creatures.push(E.createCreatureInstance(s.speciesId, s.x, s.y, false));
+          tank.creatures.push(E.createCreatureInstance(s.speciesId, s.x, s.y, false, s.growth));
           this.unlockCodex(s.speciesId);
         }
       }
