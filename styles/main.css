@@ -1453,3 +1453,137 @@ body.zen-mode .tank-stage {
     grid-template-columns: 1fr;
   }
 }
+
+/* Custom Tank Controls & Plinth Variants */
+.slot-controls {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.slot-action {
+  border-style: dashed;
+  color: var(--theme-primary);
+}
+
+.slot-action:hover {
+  background: var(--theme-primary-soft);
+  border-color: var(--theme-primary);
+}
+
+.tank-plinth[data-plinth="oak"] {
+  background: linear-gradient(180deg, #b8986f, #8c6d48);
+}
+
+.tank-plinth[data-plinth="slate"] {
+  background: linear-gradient(180deg, #425461, #26333d);
+}
+
+/* Intro Stage Selector */
+.intro-stage-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+/* Growth Roster in Ecology Monitor */
+.growth-roster {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  max-height: 220px;
+  overflow-y: auto;
+}
+
+.growth-row {
+  width: 100%;
+  padding: 8px 10px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--border-soft);
+  background: var(--surface-card);
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  text-align: left;
+  transition: border-color 0.16s ease, background-color 0.16s ease;
+}
+
+.growth-row:hover {
+  border-color: var(--theme-primary);
+  background: var(--surface-hover);
+}
+
+.growth-row-top {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 6px;
+  font-size: 0.78rem;
+}
+
+.growth-row-top strong {
+  font-weight: 600;
+}
+
+.growth-row-meta {
+  font-size: 0.71rem;
+  color: var(--ink-muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.growth-row-bar {
+  display: grid;
+  grid-template-columns: 1fr 34px;
+  align-items: center;
+  gap: 8px;
+  font-size: 0.7rem;
+  color: var(--ink-muted);
+  font-variant-numeric: tabular-nums;
+}
+
+/* Custom Tank Config Form */
+.form-field {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.form-field label,
+.field-label {
+  font-size: 0.8rem;
+  font-weight: 600;
+  color: var(--ink-main);
+}
+
+.text-input {
+  height: 40px;
+  padding: 0 12px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--border-strong);
+  background: var(--surface-card);
+  font-size: 0.88rem;
+  outline: none;
+}
+
+.text-input:focus {
+  border-color: var(--theme-primary);
+}
+
+.modal-footer-actions {
+  display: flex;
+  justify-content: flex-end;
+  align-items: center;
+  gap: 8px;
+  margin-top: 4px;
+}
+
+.danger-chip {
+  margin-right: auto;
+  color: var(--theme-secondary);
+  border-color: var(--theme-secondary-soft);
+  background: var(--theme-secondary-soft);
+}
+

@@ -36,16 +36,12 @@
       </div>
 
       <div class="topbar-actions">
-        <button id="shellBadge" class="chip-btn shell-chip" type="button" title="贝壳币可用于引入生物与造景，完成每日委托或点击健康鱼儿即可获得">
-          <span aria-hidden="true">🐚</span>
-          <strong id="shellCount">220</strong>
-        </button>
         <button id="btnSpeed" class="chip-btn" type="button" title="切换生态模拟流速 (快捷键 Space 暂停)">⏱️ <span id="speedLabel">1×</span></button>
-        <button id="btnRoomTheme" class="chip-btn" type="button" title="切换房间日/夜背景灯光 (快捷键 L)">🌙 夜间观缸</button>
+        <button id="btnRoomTheme" class="chip-btn" type="button" title="切换晴海白昼/深海夜潜主题 (快捷键 L)">🌙 深海夜潜</button>
         <button id="btnPhoto" class="chip-btn" type="button" title="生成海缸明信片留影 (快捷键 P)">📷 留影</button>
         <button id="btnSound" class="chip-btn" type="button" aria-pressed="true" title="开关水声与交互音效 (快捷键 M)">🔊</button>
         <button id="btnCodex" class="chip-btn" type="button" title="海洋生物图鉴与生态徽章 (快捷键 C)">📖 <span id="codexCount">0</span>/22</button>
-        <button id="btnSettings" class="chip-btn" type="button" title="沙盒开关、存档导入导出与帮助">⚙️</button>
+        <button id="btnSettings" class="chip-btn" type="button" title="音效、存档导入导出与帮助">⚙️</button>
         <button id="btnZen" class="chip-btn primary-chip" type="button" title="隐藏界面纯粹观缸 (快捷键 Z)">✨ 观赏</button>
       </div>
     </header>
@@ -95,7 +91,8 @@
               </div>
               <p class="insp-note" id="inspNote">正在海葵触须间巡游</p>
               <div class="insp-actions">
-                <button id="btnInspFeed" class="mini-btn accent" type="button">🪱 喂食</button>
+                <button id="btnInspNurture" class="mini-btn accent" type="button">🧪 营养长大</button>
+                <button id="btnInspFeed" class="mini-btn" type="button">🪱 喂食</button>
                 <button id="btnInspRename" class="mini-btn" type="button">✏️ 命名</button>
                 <button id="btnInspMove" class="mini-btn" type="button">🔀 移缸</button>
                 <button id="btnInspRelease" class="mini-btn danger" type="button">🌊 放归</button>
@@ -114,7 +111,7 @@
             <div id="tankToast" class="tank-toast hidden" role="status" aria-live="polite"></div>
             <button id="btnExitZen" class="exit-zen hidden" type="button">退出纯粹观赏 (Esc)</button>
           </div>
-          <div class="tank-plinth" aria-hidden="true"></div>
+          <div class="tank-plinth" id="tankPlinth" aria-hidden="true"></div>
         </div>
 
         <!-- Compact Water Telemetry Strip -->
@@ -149,9 +146,13 @@
           </div>
         </div>
 
-        <!-- Tank Slot Bar + Live Ecology Ticker -->
+        <!-- Tank Slot Bar + Custom Tank Controls + Live Ecology Ticker -->
         <div class="stage-footer">
-          <div class="slot-tabs" id="slotTabs" role="group" aria-label="切换海缸槽位"></div>
+          <div class="slot-controls">
+            <div class="slot-tabs" id="slotTabs" role="group" aria-label="切换海缸"></div>
+            <button id="btnAddTank" class="slot-btn slot-action" type="button" title="新建自定义海缸">＋ 新建</button>
+            <button id="btnEditTank" class="slot-btn slot-action" type="button" title="自定义当前海缸名称、容量、底座或删除">✏️ 编辑</button>
+          </div>
           <div class="ticker-box" title="最近一条生态观察动态">
             <span class="ticker-dot" aria-hidden="true"></span>
             <span id="liveTickerText">微风轻拂水面，海缸生态正在平稳呼吸……</span>
@@ -214,9 +215,13 @@
 
             <div class="panel-group">
               <div class="panel-head">
-                <h2>换水与蛋白分离器</h2>
+                <h2>成长营养、换水与蛋分</h2>
               </div>
               <div class="maint-actions">
+                <button id="btnNutrientDrop" class="action-btn" type="button">
+                  <span>🧪 滴加全缸成长营养液</span>
+                  <small>补充微量元素与氨基酸，加速全缸幼体与珊瑚长大</small>
+                </button>
                 <button id="btnWaterChange" class="action-btn" type="button">
                   <span>🪣 虹吸换水 35%</span>
                   <small>吸除底砂残饵，降低氨氮与硝酸盐</small>
@@ -273,7 +278,14 @@
             <div class="panel-group">
               <div class="panel-head">
                 <h2>生态群落名录</h2>
-                <span class="panel-hint" id="tankCapacityInfo">生物 0/18 · 洞穴 0</span>
+                <span class="panel-hint" id="tankCapacityInfo">生物 0/20 · 洞穴 0</span>
+              </div>
+              <div class="intro-stage-row">
+                <span class="panel-hint">引入体型：</span>
+                <div class="chip-row" id="introStageSelector">
+                  <button id="introStageJuvenile" class="seg-btn active" type="button" data-stage="juvenile">🌱 幼体养成</button>
+                  <button id="introStageAdult" class="seg-btn" type="button" data-stage="adult">🐠 成年引入</button>
+                </div>
               </div>
               <div class="chip-row filter-row" id="guildFilters">
                 <button id="filterAll" class="seg-btn active" type="button" data-guild="all">全部</button>
@@ -312,14 +324,14 @@
             </div>
           </section>
 
-          <!-- PANE 4: ECOLOGY MONITOR & QUESTS -->
+          <!-- PANE 4: ECOLOGY MONITOR & GROWTH ROSTER -->
           <section class="tab-pane" id="paneEcology" data-pane="ecology">
             <div class="panel-group">
               <div class="panel-head">
-                <h2>每日养护委托</h2>
-                <span class="panel-hint">完成可领贝壳币 🐚</span>
+                <h2>缸内生物成长档案</h2>
+                <span class="panel-hint">点击个体可直接选中查看</span>
               </div>
-              <div class="quest-list" id="questList"></div>
+              <div class="growth-roster" id="growthRoster"></div>
             </div>
 
             <div class="panel-group">
@@ -327,6 +339,14 @@
                 <h2>缸内生态关系诊断</h2>
               </div>
               <div class="eco-breakdown" id="ecoBreakdown"></div>
+            </div>
+
+            <div class="panel-group">
+              <div class="panel-head">
+                <h2>每日养护清单</h2>
+                <span class="panel-hint">自由照料打卡</span>
+              </div>
+              <div class="quest-list" id="questList"></div>
             </div>
 
             <div class="panel-group">
@@ -339,6 +359,59 @@
         </div>
       </aside>
     </main>
+  </div>
+
+  <!-- CUSTOM TANK CREATE / EDIT MODAL -->
+  <div class="modal-backdrop hidden" id="tankConfigModal" role="dialog" aria-modal="true" aria-labelledby="tankConfigTitle">
+    <div class="modal-sheet">
+      <div class="modal-head">
+        <div>
+          <h2 id="tankConfigTitle">自定义海缸</h2>
+          <p class="modal-sub" id="tankConfigSub">自由命名、选择缸体容量、底座与初始海域</p>
+        </div>
+        <button id="btnCloseTankConfig" class="icon-close" type="button" aria-label="关闭海缸编辑">✕</button>
+      </div>
+      <div class="modal-body save-body">
+        <div class="form-field">
+          <label for="inputTankName">海缸名称</label>
+          <input id="inputTankName" class="text-input" type="text" maxlength="14" placeholder="例如：书房珊瑚缸" />
+        </div>
+
+        <div class="form-field">
+          <span class="field-label">缸体尺寸与容量</span>
+          <div class="chip-row" id="tankSizeSelector">
+            <button class="seg-btn" type="button" data-cap="12">小型桌面缸（12只）</button>
+            <button class="seg-btn active" type="button" data-cap="20">标准超白缸（20只）</button>
+            <button class="seg-btn" type="button" data-cap="28">大型生态缸（28只）</button>
+          </div>
+        </div>
+
+        <div class="form-field">
+          <span class="field-label">缸体底座材质</span>
+          <div class="chip-row" id="tankPlinthSelector">
+            <button class="seg-btn active" type="button" data-plinth="walnut">胡桃木底座</button>
+            <button class="seg-btn" type="button" data-plinth="oak">浅橡木底座</button>
+            <button class="seg-btn" type="button" data-plinth="slate">深岩灰底座</button>
+          </div>
+        </div>
+
+        <div class="form-field" id="tankTemplateGroup">
+          <span class="field-label">初始海域模板</span>
+          <div class="chip-row" id="tankTemplateSelector">
+            <button class="seg-btn active" type="button" data-tpl="empty">🫧 空白纯净缸</button>
+            <button class="seg-btn" type="button" data-tpl="coral_reef">🪸 浅海珊瑚礁</button>
+            <button class="seg-btn" type="button" data-tpl="kelp_forest">🌿 温带巨藻林</button>
+            <button class="seg-btn" type="button" data-tpl="rockpool">🦀 海岸潮间带</button>
+            <button class="seg-btn" type="button" data-tpl="deep_abyss">🪼 微光深海沟</button>
+          </div>
+        </div>
+
+        <div class="modal-footer-actions">
+          <button id="btnDeleteTank" class="chip-btn danger-chip hidden" type="button">🗑️ 删除此海缸</button>
+          <button id="btnSaveTankConfig" class="chip-btn primary-chip" type="button">保存海缸</button>
+        </div>
+      </div>
+    </div>
   </div>
 
   <!-- CODEX MODAL -->
@@ -365,19 +438,11 @@
       <div class="modal-head">
         <div>
           <h2 id="saveTitle">缸房设置与存档管理</h2>
-          <p class="modal-sub">所有进度自动保存在本地浏览器中</p>
+          <p class="modal-sub">所有海缸与生物成长进度自动保存在本地浏览器中</p>
         </div>
         <button id="btnCloseSave" class="icon-close" type="button" aria-label="关闭设置">✕</button>
       </div>
       <div class="modal-body save-body">
-        <div class="setting-row">
-          <div>
-            <strong>自由造景沙盒模式</strong>
-            <p>开启后引入生物与放置造景不消耗贝壳币，适合自由实验极端生态</p>
-          </div>
-          <button id="btnSandboxToggle" class="toggle-pill" type="button">已关闭</button>
-        </div>
-
         <div class="setting-row">
           <div>
             <strong>环境白噪音水声</strong>
@@ -399,7 +464,7 @@
             <span><kbd>Space</kbd> 暂停 / 恢复</span>
             <span><kbd>1</kbd>–<kbd>4</kbd> 切换工具</span>
             <span><kbd>F</kbd> 撒一把饵料</span>
-            <span><kbd>L</kbd> 日/夜房间</span>
+            <span><kbd>L</kbd> 切换主题色</span>
             <span><kbd>C</kbd> 海洋图鉴</span>
             <span><kbd>Z</kbd> 纯粹观赏</span>
             <span><kbd>P</kbd> 明信片留影</span>

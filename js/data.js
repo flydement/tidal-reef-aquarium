@@ -743,13 +743,45 @@
     }
   ];
 
+  const SIZE_CM_RANGES = {
+    sea_anemone: [4.5, 22.0],
+    staghorn_coral: [5.0, 28.0],
+    giant_kelp: [18.0, 140.0],
+    clownfish: [2.4, 10.5],
+    blue_tang: [4.2, 24.0],
+    moon_jelly: [3.5, 22.0],
+    seahorse: [3.0, 16.5],
+    cleaner_shrimp: [1.8, 6.2],
+    hermit_crab: [1.5, 5.5],
+    sea_urchin: [2.2, 9.0],
+    red_starfish: [2.5, 11.5],
+    damselfish: [2.0, 8.5],
+    bicolor_blenny: [2.6, 10.0],
+    lionfish: [5.5, 32.0],
+    moray_eel: [14.0, 68.0],
+    anglerfish: [4.0, 20.0],
+    mandarinfish: [2.2, 7.5],
+    manta_ray: [12.0, 52.0],
+    nautilus: [5.0, 21.0],
+    mantis_shrimp: [3.8, 16.0],
+    pufferfish: [4.0, 24.0],
+    octopus: [6.0, 38.0]
+  };
+
+  function getCreatureLengthCm(speciesId, growth) {
+    const range = SIZE_CM_RANGES[speciesId] || [3.0, 15.0];
+    const g = Math.max(0, Math.min(100, growth || 0)) / 100;
+    return +(range[0] + (range[1] - range[0]) * g).toFixed(1);
+  }
+
   const QUEST_TEMPLATES = [
-    { id: 'q_feed', title: '投喂海洋居民', desc: '向海缸投放任意饵料 2 次', metric: 'feeds', target: 2, reward: 30 },
-    { id: 'q_scrape', title: '擦亮超白玻璃', desc: '使用磁力刮藻清理 3 处绿藻斑', metric: 'scrapes', target: 3, reward: 35 },
-    { id: 'q_water', title: '调节盐度与换水', desc: '完成 1 次淡水补水或虹吸换水', metric: 'waterCare', target: 1, reward: 35 },
-    { id: 'q_interact', title: '观察海缸居民', desc: '在缸内轻点任意生物查看或逗弄 3 次', metric: 'inspects', target: 3, reward: 25 },
-    { id: 'q_scenery', title: '微调礁石造景', desc: '移动或新增 1 件缸内造景石材', metric: 'sceneryEdits', target: 1, reward: 30 },
-    { id: 'q_photo', title: '记录今日海况', desc: '点击右上角留影生成 1 张海缸明信片', metric: 'photos', target: 1, reward: 30 }
+    { id: 'q_feed', title: '投喂海洋居民', desc: '向海缸投放任意饵料 2 次', metric: 'feeds', target: 2 },
+    { id: 'q_nurture', title: '呵护幼体成长', desc: '使用营养长大或滴加全缸营养液 1 次', metric: 'nurtures', target: 1 },
+    { id: 'q_scrape', title: '擦亮超白玻璃', desc: '使用磁力刮藻清理 3 处绿藻斑', metric: 'scrapes', target: 3 },
+    { id: 'q_water', title: '调节盐度与换水', desc: '完成 1 次淡水补水或虹吸换水', metric: 'waterCare', target: 1 },
+    { id: 'q_interact', title: '观察海缸居民', desc: '在缸内轻点任意生物查看或逗弄 3 次', metric: 'inspects', target: 3 },
+    { id: 'q_scenery', title: '微调礁石造景', desc: '移动或新增 1 件缸内造景石材', metric: 'sceneryEdits', target: 1 },
+    { id: 'q_photo', title: '记录今日海况', desc: '点击右上角留影生成 1 张海缸明信片', metric: 'photos', target: 1 }
   ];
 
   const BADGES = [
@@ -804,11 +836,13 @@
     HARDSCAPES,
     FOODS,
     GROWTH_STAGES,
+    SIZE_CM_RANGES,
     BIOTOPES,
     SPECIES,
     QUEST_TEMPLATES,
     BADGES,
     getGrowthStage,
+    getCreatureLengthCm,
     getSpecies,
     getHardscape,
     getSubstrate,

@@ -4,13 +4,21 @@
   const D = global.AquariumData;
   const E = global.AquariumEcology;
 
-  const STORAGE_KEY = 'tidal_reef_aquarium_v1';
+  const STORAGE_KEY = 'tidal_reef_aquarium_v2';
 
-  function buildTankFromBiotope(slotName, biotopeId, populate) {
-    const bio = D.getBiotope(biotopeId);
+  function buildTankFromTemplate(slotName, templateId, options) {
+    const opts = options || {};
+    const isEmpty = templateId === 'empty';
+    const bio = D.getBiotope(isEmpty ? 'coral_reef' : templateId);
+    const maxCreatures = opts.maxCreatures || 20;
+    const plinth = opts.plinth || 'walnut';
+
     const tank = {
+      id: E.uid('tank'),
       name: slotName,
       biotope: bio.id,
+      maxCreatures,
+      plinth,
       substrate: bio.substrate,
       light: bio.light,
       flow: bio.flow,
@@ -18,13 +26,13 @@
       targetTemp: bio.temp,
       baseSaltMass: bio.salinity,
       salinity: bio.salinity,
-      waterLevel: biotopeId === 'coral_reef' ? 98.4 : 100,
+      waterLevel: templateId === 'coral_reef' ? 98.4 : 100,
       ammonia: 0.01,
-      nitrate: biotopeId === 'coral_reef' ? 4.5 : 3.0,
+      nitrate: templateId === 'coral_reef' ? 4.5 : 2.5,
       ph: 8.2,
       skimmerOn: true,
-      skimmerLoad: biotopeId === 'coral_reef' ? 14 : 6,
-      harmony: 94,
+      skimmerLoad: templateId === 'coral_reef' ? 12 : 4,
+      harmony: 95,
       simTime: 0,
       hardscapes: [],
       creatures: [],
@@ -34,24 +42,23 @@
       ecologyLog: []
     };
 
-    if (populate) {
+    if (!isEmpty) {
       for (const h of bio.starterHardscapes) {
         tank.hardscapes.push(E.createHardscapeInstance(h.type, h.x, h.y, h.flipped));
       }
       for (const s of bio.starterSpecies) {
         tank.creatures.push(E.createCreatureInstance(s.speciesId, s.x, s.y, false, s.growth));
       }
-      if (biotopeId === 'coral_reef') {
+      if (templateId === 'coral_reef') {
         tank.glassAlgae.push(
           { id: E.uid('alg'), x: 165, y: 210, r: 22, alpha: 0.36, seed: 1 },
           { id: E.uid('alg'), x: 485, y: 165, r: 24, alpha: 0.32, seed: 2 },
           { id: E.uid('alg'), x: 785, y: 265, r: 20, alpha: 0.38, seed: 3 }
         );
       }
-      E.pushLog(tank, `🌊 已开启「${bio.name}」生态群落，系统运转平稳`, 'good');
+      E.pushLog(tank, `🌊 已开启「${slotName} · ${bio.name}」，生态运转平稳`, 'good');
     } else {
-      tank.hardscapes.push(E.createHardscapeInstance('reef_arch', 480, D.SAND_TOP_Y - 50, false));
-      E.pushLog(tank, `🪨 「${slotName}」已备好基础岩洞，等待自由引入海洋生物`, 'info');
+      E.pushLog(tank, `🫧 「${slotName}」已注满纯净海水，可自由铺砂、造景与引入海洋生物`, 'info');
     }
 
     return tank;
@@ -71,7 +78,6 @@
         metric: q.metric,
         target: q.target,
         progress: 0,
-        reward: q.reward,
         claimed: false
       });
     }
@@ -85,19 +91,16 @@
     }
 
     _createDefaultState() {
-      const tank1 = buildTankFromBiotope('1号礁缸', 'coral_reef', true);
-      const tank2 = buildTankFromBiotope('2号藻林', 'kelp_forest', true);
-      const tank3 = buildTankFromBiotope('3号自由缸', 'rockpool', false);
+      const tank1 = buildTankFromTemplate('1号礁缸', 'coral_reef', { maxCreatures: 20, plinth: 'walnut' });
+      const tank2 = buildTankFromTemplate('2号藻林', 'kelp_forest', { maxCreatures: 20, plinth: 'oak' });
 
       const codex = {};
       for (const c of tank1.creatures) codex[c.speciesId] = true;
       for (const c of tank2.creatures) codex[c.speciesId] = true;
 
       return {
-        version: 1,
+        version: 2,
         activeSlot: 0,
-        shells: 220,
-        sandboxMode: false,
         roomTheme: 'light',
         muted: false,
         ambientOn: true,
@@ -106,27 +109,40 @@
         badges: {},
         biotopesVisited: { coral_reef: true, kelp_forest: true },
         quests: pickQuests(),
-        tanks: [tank1, tank2, tank3],
+        tanks: [tank1, tank2],
         lastSavedAt: Date.now()
       };
     }
 
+    _normalizeTanks() {
+      if (!Array.isArray(this.state.tanks) || this.state.tanks.length === 0) {
+        this.state.tanks = [buildTankFromTemplate('1号礁缸', 'coral_reef')];
+      }
+      for (const t of this.state.tanks) {
+        t.id = t.id || E.uid('tank');
+        t.maxCreatures = t.maxCreatures || 20;
+        t.plinth = t.plinth || 'walnut';
+        t.hardscapes = t.hardscapes || [];
+        t.creatures = t.creatures || [];
+        t.foods = t.foods || [];
+        t.bubbles = t.bubbles || [];
+        t.glassAlgae = t.glassAlgae || [];
+        t.ecologyLog = t.ecologyLog || [];
+      }
+      if (this.state.activeSlot < 0 || this.state.activeSlot >= this.state.tanks.length) {
+        this.state.activeSlot = 0;
+      }
+    }
+
     load() {
       try {
-        const raw = global.localStorage.getItem(STORAGE_KEY);
+        const raw = global.localStorage.getItem(STORAGE_KEY) || global.localStorage.getItem('tidal_reef_aquarium_v1');
         if (!raw) return;
         const parsed = JSON.parse(raw);
-        if (!parsed || !Array.isArray(parsed.tanks) || parsed.tanks.length !== 3) return;
+        if (!parsed || !Array.isArray(parsed.tanks) || parsed.tanks.length === 0) return;
         this.state = Object.assign(this._createDefaultState(), parsed);
-        // Ensure arrays exist on each tank
-        for (const t of this.state.tanks) {
-          t.hardscapes = t.hardscapes || [];
-          t.creatures = t.creatures || [];
-          t.foods = t.foods || [];
-          t.bubbles = t.bubbles || [];
-          t.glassAlgae = t.glassAlgae || [];
-          t.ecologyLog = t.ecologyLog || [];
-        }
+        this._normalizeTanks();
+
         // Gentle offline catch-up (capped at 90s equivalent)
         const elapsedSec = Math.min(90, Math.max(0, (Date.now() - (this.state.lastSavedAt || Date.now())) / 1000));
         if (elapsedSec > 4) {
@@ -156,6 +172,42 @@
       return this.state.tanks[this.state.activeSlot] || this.state.tanks[0];
     }
 
+    addCustomTank(config) {
+      if (this.state.tanks.length >= 8) return null;
+      const name = (config.name || '').trim() || `${this.state.tanks.length + 1}号自定义缸`;
+      const tpl = config.template || 'empty';
+      const tank = buildTankFromTemplate(name, tpl, {
+        maxCreatures: Number(config.maxCreatures) || 20,
+        plinth: config.plinth || 'walnut'
+      });
+      for (const c of tank.creatures) this.unlockCodex(c.speciesId);
+      if (tpl !== 'empty') this.recordBiotopeVisit(tpl);
+      this.state.tanks.push(tank);
+      this.state.activeSlot = this.state.tanks.length - 1;
+      this.save();
+      return tank;
+    }
+
+    updateActiveTankConfig(config) {
+      const tank = this.getActiveTank();
+      if (!tank) return;
+      const name = (config.name || '').trim();
+      if (name) tank.name = name;
+      if (config.maxCreatures) tank.maxCreatures = Number(config.maxCreatures);
+      if (config.plinth) tank.plinth = config.plinth;
+      this.save();
+    }
+
+    deleteActiveTank() {
+      if (this.state.tanks.length <= 1) return false;
+      this.state.tanks.splice(this.state.activeSlot, 1);
+      if (this.state.activeSlot >= this.state.tanks.length) {
+        this.state.activeSlot = this.state.tanks.length - 1;
+      }
+      this.save();
+      return true;
+    }
+
     unlockCodex(speciesId) {
       if (!this.state.codex[speciesId]) {
         this.state.codex[speciesId] = true;
@@ -169,7 +221,6 @@
         this.state.badges[badgeId] = true;
         const b = D.BADGES.find(x => x.id === badgeId);
         if (b) {
-          this.state.shells += 40;
           this.notify('badge', b);
         }
         return true;
@@ -197,12 +248,10 @@
 
     claimQuest(questId) {
       const idx = this.state.quests.findIndex(q => q.id === questId);
-      if (idx === -1) return null;
+      if (idx === -1) return false;
       const q = this.state.quests[idx];
-      if (q.claimed || q.progress < q.target) return null;
+      if (q.claimed || q.progress < q.target) return false;
       q.claimed = true;
-      this.state.shells += q.reward;
-      // Replace claimed quest with a fresh one after a moment or right away
       const usedTemplates = new Set(this.state.quests.map(x => x.templateId));
       const candidates = D.QUEST_TEMPLATES.filter(t => !usedTemplates.has(t.id));
       const nextT = candidates.length > 0
@@ -216,17 +265,9 @@
         metric: nextT.metric,
         target: nextT.target,
         progress: 0,
-        reward: nextT.reward,
         claimed: false
       };
       this.save();
-      return q.reward;
-    }
-
-    spendShells(cost) {
-      if (this.state.sandboxMode) return true;
-      if (this.state.shells < cost) return false;
-      this.state.shells -= cost;
       return true;
     }
 
@@ -262,11 +303,11 @@
     }
 
     resetActiveTank() {
-      const idx = this.state.activeSlot;
-      const names = ['1号礁缸', '2号藻林', '3号自由缸'];
-      const bios = ['coral_reef', 'kelp_forest', 'rockpool'];
-      const populate = idx < 2;
-      this.state.tanks[idx] = buildTankFromBiotope(names[idx], bios[idx], populate);
+      const tank = this.getActiveTank();
+      this.state.tanks[this.state.activeSlot] = buildTankFromTemplate(tank.name, tank.biotope || 'coral_reef', {
+        maxCreatures: tank.maxCreatures || 20,
+        plinth: tank.plinth || 'walnut'
+      });
       this.save();
     }
 
@@ -276,10 +317,11 @@
 
     importJSON(rawText) {
       const parsed = JSON.parse(rawText);
-      if (!parsed || !Array.isArray(parsed.tanks) || parsed.tanks.length !== 3) {
+      if (!parsed || !Array.isArray(parsed.tanks) || parsed.tanks.length === 0) {
         throw new Error('无效的海缸存档格式');
       }
       this.state = Object.assign(this._createDefaultState(), parsed);
+      this._normalizeTanks();
       this.save();
     }
 

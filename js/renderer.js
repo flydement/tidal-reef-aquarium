@@ -602,6 +602,16 @@
       ctx.save();
       ctx.translate(c.x, c.y);
 
+      if ((c.growth || 0) >= 100) {
+        const g = ctx.createRadialGradient(0, 0, 4, 0, 0, 32 * c.scale);
+        g.addColorStop(0, 'rgba(63, 182, 201, 0.22)');
+        g.addColorStop(1, 'rgba(63, 182, 201, 0)');
+        ctx.fillStyle = g;
+        ctx.beginPath();
+        ctx.arc(0, 0, 32 * c.scale, 0, Math.PI * 2);
+        ctx.fill();
+      }
+
       if (isSelected) {
         ctx.beginPath();
         ctx.arc(0, 0, 34 * c.scale, 0, Math.PI * 2);
@@ -645,6 +655,7 @@
       const sp = D.getSpecies(speciesId);
       const p = sp.palette;
       const sway = Math.sin(phase) * 0.14;
+      const gRatio = creature && typeof creature.growth === 'number' ? E.clamp(creature.growth / 100, 0, 1) : 0.8;
 
       if (speciesId === 'sea_anemone') {
         // Column base
@@ -652,10 +663,11 @@
         ctx.beginPath();
         ctx.ellipse(0, 12, 24, 10, 0, 0, Math.PI * 2);
         ctx.fill();
-        // Tentacles
-        for (let i = 0; i < 16; i++) {
-          const ang = -Math.PI + (i / 15) * Math.PI;
-          const len = 24 + (i % 3) * 6;
+        // Tentacles grow fuller with maturity
+        const tentacleCount = Math.round(9 + gRatio * 7);
+        for (let i = 0; i < tentacleCount; i++) {
+          const ang = -Math.PI + (i / Math.max(1, tentacleCount - 1)) * Math.PI;
+          const len = (18 + gRatio * 8) + (i % 3) * 5;
           const tipX = Math.cos(ang) * len + Math.sin(phase * 0.5 + i) * 5;
           const tipY = 6 + Math.sin(ang) * len * 0.85 - 8;
           ctx.strokeStyle = p.base;
@@ -679,17 +691,19 @@
         ctx.strokeStyle = glow ? p.glow : p.body;
         ctx.lineCap = 'round';
         ctx.lineJoin = 'round';
-        const branches = [
+        const allBranches = [
           [0, 14, 0, -28],
           [0, -4, -22, -32],
-          [-12, -18, -28, -44],
           [0, -10, 24, -36],
+          [-12, -18, -28, -44],
           [14, -24, 30, -48],
           [0, 2, -30, -14],
           [0, 4, 28, -16]
         ];
+        const visibleCount = Math.max(3, Math.round(3 + gRatio * 4));
         ctx.lineWidth = 7.5;
-        for (const [x1, y1, x2, y2] of branches) {
+        for (let i = 0; i < visibleCount; i++) {
+          const [x1, y1, x2, y2] = allBranches[i];
           ctx.beginPath();
           ctx.moveTo(x1, y1);
           ctx.lineTo(x2, y2);
@@ -703,7 +717,7 @@
         const blades = [-14, 0, 15];
         for (let b = 0; b < blades.length; b++) {
           const bx = blades[b];
-          const height = 165 + (b === 1 ? 35 : 0);
+          const height = (85 + gRatio * 95) + (b === 1 ? 28 : 0);
           ctx.strokeStyle = b === 1 ? p.highlight : p.blade;
           ctx.lineWidth = 9;
           ctx.lineCap = 'round';

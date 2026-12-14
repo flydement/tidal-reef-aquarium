@@ -344,21 +344,23 @@
 
       // === BIOLOGICAL GROWTH SIMULATION ===
       const prevStage = D.getGrowthStage(c.growth);
-      if (c.comfort >= 62 && c.hunger >= 38 && c.growth < 100) {
-        const speedMult = c.growth < 35 ? 0.65 : c.growth < 75 ? 0.45 : 0.25;
+      if (c.comfort >= 60 && c.hunger >= 35 && c.growth < 100) {
+        const speedMult = c.growth < 35 ? 0.9 : c.growth < 75 ? 0.6 : 0.35;
         const qualityMult = (c.comfort / 100) * (0.7 + (c.hunger / 100) * 0.6);
         c.growth = clamp(c.growth + speedMult * qualityMult * dt, 0, 100);
       }
       const nextStage = D.getGrowthStage(c.growth);
       if (nextStage.id !== prevStage.id) {
-        pushLog(tank, `🌱 成长蜕变：${c.customName || sp.name} 已步入【${nextStage.name}】！`, 'good');
+        const cm = D.getCreatureLengthCm(c.speciesId, c.growth);
+        pushLog(tank, `🌱 成长蜕变：${c.customName || sp.name} 长大至 ${cm} cm，步入【${nextStage.name}】！`, 'good');
         hooks && hooks.unlockBadge && hooks.unlockBadge('b_growth');
+        hooks && hooks.spawnRing && hooks.spawnRing(c.x, c.y, '#3fb6c9', 40);
         hooks && hooks.spawnFx && hooks.spawnFx(c.x, c.y - 24, 'good', `🌱 ${nextStage.name}`);
         hooks && hooks.playSound && hooks.playSound('chime');
       }
-      // Smoothly map growth 0..100 to physical scale (0.52x -> 1.14x of baseScale)
-      const targetScale = sp.baseScale * (0.52 + (c.growth / 100) * 0.62);
-      c.scale += (targetScale - c.scale) * Math.min(1, 3 * dt);
+      // Smoothly map growth 0..100 to visible physical scale (0.46x tiny juvenile -> 1.18x elder)
+      const targetScale = sp.baseScale * (0.46 + (c.growth / 100) * 0.72);
+      c.scale += (targetScale - c.scale) * Math.min(1, 3.5 * dt);
 
       // Health recovery or gentle decline under severe stress (never instant sudden death)
       if (c.comfort >= 60 && c.hunger >= 25) {
@@ -371,6 +373,7 @@
 
       // Helper for food-driven growth boost
       const applyMealGrowth = (amount) => {
+        c.mealsEaten = (c.mealsEaten || 0) + 1;
         if (c.growth < 100) {
           c.growth = clamp(c.growth + amount, 0, 100);
           hooks && hooks.spawnFx && hooks.spawnFx(c.x, c.y - 18, 'good', `+成长`);
@@ -796,7 +799,8 @@
       }
 
       // 13. Natural Spawning Check when harmony >= 82 & both mates are Adult (growth >= 75)
-      if (tank.harmony >= 82 && tank.creatures.length < 18 && c.spawnCooldown <= 0 && c.hunger > 72 && c.comfort > 80 && c.growth >= 75 && sp.guild !== 'predator') {
+      const maxCap = tank.maxCreatures || 20;
+      if (tank.harmony >= 82 && tank.creatures.length < maxCap && c.spawnCooldown <= 0 && c.hunger > 72 && c.comfort > 80 && c.growth >= 75 && sp.guild !== 'predator') {
         const mate = tank.creatures.find(o => o !== c && o.speciesId === c.speciesId && o.spawnCooldown <= 0 && o.hunger > 70 && o.growth >= 75 && dist(c.x, c.y, o.x, o.y) < 60);
         if (mate && Math.random() < 0.008 * dt) {
           c.spawnCooldown = 240;
@@ -829,13 +833,12 @@
       ? D.SAND_TOP_Y - 56
       : 190 + Math.random() * 210;
 
-    // Newly purchased creatures start as juveniles/young (15-28%) unless initialGrowth is explicitly passed
     const growth = typeof initialGrowth === 'number'
       ? initialGrowth
       : isJuvenile
-      ? 5
-      : 18 + Math.round(Math.random() * 14);
-    const scale = sp.baseScale * (0.52 + (growth / 100) * 0.62);
+      ? 6
+      : 16 + Math.round(Math.random() * 14);
+    const scale = sp.baseScale * (0.46 + (growth / 100) * 0.72);
 
     return {
       id: uid('cr'),
@@ -848,6 +851,7 @@
       dir: Math.random() < 0.5 ? 1 : -1,
       growth,
       scale,
+      mealsEaten: 0,
       hunger: 84,
       comfort: 92,
       health: 98,
@@ -862,6 +866,71 @@
       warnings: [],
       targetId: null
     };
+  }
+
+  function nurtureCreature(tank, creature, hooks) {
+    if (!creature) return null;
+    const sp = D.getSpecies(creature.speciesId);
+    const prevStage = D.getGrowthStage(creature.growth || 0);
+    creature.hunger = clamp((creature.hunger || 0) + 32, 0, 100);
+    creature.health = clamp((creature.health || 0) + 12, 0, 100);
+    creature.mealsEaten = (creature.mealsEaten || 0) + 1;
+    creature.growth = clamp((creature.growth || 0) + 16, 0, 100);
+    const nextStage = D.getGrowthStage(creature.growth);
+    const cm = D.getCreatureLengthCm(creature.speciesId, creature.growth);
+
+    hooks && hooks.spawnRing && hooks.spawnRing(creature.x, creature.y, '#3fb6c9', 42);
+    if (nextStage.id !== prevStage.id) {
+      pushLog(tank, `🌱 营养长大：${creature.customName || sp.name} 长至 ${cm} cm，晋升【${nextStage.name}】！`, 'good');
+      hooks && hooks.unlockBadge && hooks.unlockBadge('b_growth');
+      hooks && hooks.spawnFx && hooks.spawnFx(creature.x, creature.y - 24, 'good', `🌱 ${nextStage.name}!`);
+      hooks && hooks.playSound && hooks.playSound('chime');
+    } else {
+      hooks && hooks.spawnFx && hooks.spawnFx(creature.x, creature.y - 22, 'good', `🧪 +16% (${cm}cm)`);
+      hooks && hooks.playSound && hooks.playSound('bubble');
+    }
+    return { prevStage, nextStage, cm };
+  }
+
+  function doseTankNutrients(tank, hooks) {
+    let grownCount = 0;
+    let evolvedNames = [];
+    for (const c of tank.creatures) {
+      const sp = D.getSpecies(c.speciesId);
+      const prevStage = D.getGrowthStage(c.growth || 0);
+      c.hunger = clamp((c.hunger || 0) + 14, 0, 100);
+      c.health = clamp((c.health || 0) + 8, 0, 100);
+      if ((c.growth || 0) < 100) {
+        c.growth = clamp((c.growth || 0) + 9, 0, 100);
+        grownCount++;
+        const nextStage = D.getGrowthStage(c.growth);
+        if (nextStage.id !== prevStage.id) {
+          evolvedNames.push(`${c.customName || sp.name}→${nextStage.name}`);
+          hooks && hooks.unlockBadge && hooks.unlockBadge('b_growth');
+        }
+        hooks && hooks.spawnFx && hooks.spawnFx(c.x, c.y - 20, 'good', '🧪 +成长');
+      }
+    }
+    // Spawn sparkling nutrient bubbles
+    for (let i = 0; i < 16; i++) {
+      if (tank.bubbles.length < 90) {
+        tank.bubbles.push({
+          x: 80 + Math.random() * (D.LOGICAL_WIDTH - 160),
+          y: D.SAND_TOP_Y - 10 - Math.random() * 140,
+          r: 2 + Math.random() * 2.4,
+          vy: 36 + Math.random() * 26,
+          alpha: 0.72
+        });
+      }
+    }
+    if (evolvedNames.length > 0) {
+      pushLog(tank, `🧪 滴加全缸成长营养液：${evolvedNames.join('、')} 完成成长蜕变！`, 'good');
+      hooks && hooks.playSound && hooks.playSound('chime');
+    } else {
+      pushLog(tank, `🧪 滴加了全缸成长营养液，${grownCount} 只海洋生物茁壮成长`, 'good');
+      hooks && hooks.playSound && hooks.playSound('splash');
+    }
+    return grownCount;
   }
 
   function createHardscapeInstance(type, x, y, flipped) {
@@ -945,6 +1014,8 @@
     stepWaterChemistry,
     stepCreatures,
     createCreatureInstance,
+    nurtureCreature,
+    doseTankNutrients,
     createHardscapeInstance,
     topOffROWater,
     siphonWaterChange,
