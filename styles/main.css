@@ -97,6 +97,8 @@ html, body {
   background-image: var(--bg-ambient);
   color: var(--ink-main);
   -webkit-font-smoothing: antialiased;
+  -webkit-tap-highlight-color: transparent;
+  overscroll-behavior-y: none;
   transition: background-color 0.35s ease, color 0.25s ease;
 }
 
@@ -107,6 +109,7 @@ button, input {
 
 button {
   cursor: pointer;
+  touch-action: manipulation;
 }
 
 .hidden {
@@ -332,16 +335,17 @@ button {
 .inspector-card {
   position: absolute;
   left: 14px;
-  bottom: 14px;
-  z-index: 9;
-  width: min(305px, calc(100% - 28px));
+  bottom: 30px;
+  z-index: 16;
+  width: min(312px, calc(100% - 28px));
   padding: 12px 13px;
   border-radius: var(--radius-md);
-  background: rgba(15, 34, 48, 0.9);
+  background: rgba(15, 34, 48, 0.92);
   backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
   color: #edf6fa;
   border: 1px solid rgba(170, 226, 240, 0.24);
-  box-shadow: 0 10px 28px rgba(0, 0, 0, 0.36);
+  box-shadow: 0 10px 28px rgba(0, 0, 0, 0.38);
 }
 
 .insp-head {
@@ -444,8 +448,15 @@ button {
   background: var(--theme-secondary);
 }
 
+.insp-growth-meta {
+  margin: 4px 0 2px;
+  font-size: 0.72rem;
+  color: #8ee6d5;
+  font-weight: 500;
+}
+
 .insp-note {
-  margin: 6px 0 9px;
+  margin: 3px 0 9px;
   font-size: 0.76rem;
   color: #cbe0ea;
   line-height: 1.4;
@@ -644,6 +655,8 @@ button {
 .drawer-scroll {
   flex: 1;
   overflow-y: auto;
+  overscroll-behavior: contain;
+  -webkit-overflow-scrolling: touch;
   padding: 12px 14px 18px;
 }
 
@@ -958,6 +971,7 @@ input[type="range"] {
   border-radius: 8px;
   background: #10354b;
   display: block;
+  object-fit: cover;
 }
 
 .species-info h3 {
@@ -1173,6 +1187,10 @@ input[type="range"] {
   width: min(760px, 100%);
 }
 
+.dialog-sheet {
+  width: min(410px, 100%);
+}
+
 .modal-head {
   padding: 14px 16px;
   border-bottom: 1px solid var(--border-soft);
@@ -1191,6 +1209,7 @@ input[type="range"] {
   margin: 2px 0 0;
   font-size: 0.76rem;
   color: var(--ink-muted);
+  line-height: 1.45;
 }
 
 .modal-tabs {
@@ -1202,6 +1221,8 @@ input[type="range"] {
 .modal-body {
   padding: 14px 16px 18px;
   overflow-y: auto;
+  overscroll-behavior: contain;
+  -webkit-overflow-scrolling: touch;
 }
 
 .codex-grid {
@@ -1341,23 +1362,50 @@ body.zen-mode .tank-stage {
 /* Mobile One-Screen Ergonomics (< 960px) */
 @media (max-width: 959px) {
   .app-shell {
-    padding: 8px 10px calc(12px + env(safe-area-inset-bottom));
+    padding: calc(6px + env(safe-area-inset-top)) 10px calc(14px + env(safe-area-inset-bottom));
+    gap: 7px;
+  }
+
+  .topbar {
     gap: 8px;
+    flex-wrap: nowrap;
+  }
+
+  .brand-mark {
+    width: 32px;
+    height: 32px;
+  }
+
+  .brand-text h1 {
+    font-size: 1.02rem;
   }
 
   .brand-text p {
     display: none;
   }
 
+  .topbar-actions {
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    scrollbar-width: none;
+    gap: 5px;
+    padding-bottom: 1px;
+  }
+
+  .topbar-actions::-webkit-scrollbar {
+    display: none;
+  }
+
   .chip-btn {
-    height: 36px;
+    height: 34px;
     padding: 0 9px;
-    font-size: 0.78rem;
+    font-size: 0.76rem;
+    flex-shrink: 0;
   }
 
   .studio-layout {
     grid-template-columns: 1fr;
-    gap: 10px;
+    gap: 8px;
   }
 
   .tank-column {
@@ -1366,44 +1414,109 @@ body.zen-mode .tank-stage {
     z-index: 15;
     background: var(--bg-page);
     padding-bottom: 4px;
-  }
-
-  .telemetry-strip {
-    grid-template-columns: repeat(4, minmax(0, 1fr));
-    gap: 5px;
-  }
-
-  .tele-item {
-    padding: 4px 6px;
-  }
-
-  .tele-v {
-    font-size: 0.8rem;
-  }
-
-  .stage-footer {
     gap: 6px;
   }
 
+  .tank-stage {
+    max-height: 36dvh;
+  }
+
+  .tank-plinth {
+    height: 10px;
+  }
+
+  /* Docked Mobile Bottom Sheet for Creature Inspector (never clipped!) */
+  .inspector-card {
+    position: fixed;
+    left: 10px;
+    right: 10px;
+    bottom: calc(10px + env(safe-area-inset-bottom));
+    width: auto;
+    max-width: 520px;
+    margin: 0 auto;
+    z-index: 35;
+    padding: 13px 14px;
+    border-radius: 16px;
+    box-shadow: 0 14px 36px rgba(0, 0, 0, 0.52);
+  }
+
+  .inspector-card .mini-btn {
+    height: 34px;
+    padding: 0 11px;
+    font-size: 0.78rem;
+  }
+
+  /* Sleek Single-Row Scrollable Telemetry Strip on Mobile */
+  .telemetry-strip {
+    display: flex;
+    overflow-x: auto;
+    scrollbar-width: none;
+    gap: 5px;
+    padding-bottom: 1px;
+  }
+
+  .telemetry-strip::-webkit-scrollbar {
+    display: none;
+  }
+
+  .tele-item {
+    flex: 1 0 auto;
+    min-width: 62px;
+    padding: 4px 7px;
+    gap: 1px;
+  }
+
+  .tele-k {
+    font-size: 0.64rem;
+  }
+
+  .tele-v {
+    font-size: 0.78rem;
+  }
+
+  .stage-footer {
+    gap: 5px;
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    scrollbar-width: none;
+  }
+
+  .stage-footer::-webkit-scrollbar {
+    display: none;
+  }
+
+  .slot-controls {
+    flex-wrap: nowrap;
+    flex-shrink: 0;
+  }
+
   .slot-btn {
-    height: 36px;
+    height: 32px;
     padding: 0 9px;
-    font-size: 0.75rem;
+    font-size: 0.74rem;
+    white-space: nowrap;
+  }
+
+  .ticker-box {
+    min-width: 180px;
+    height: 32px;
+    font-size: 0.74rem;
+    padding: 0 9px;
   }
 
   .mobile-tabbar {
     display: grid;
     grid-template-columns: repeat(4, 1fr);
     gap: 6px;
-    margin-top: 2px;
+    margin-top: 1px;
   }
 
   .mtab {
-    min-height: 44px;
+    min-height: 40px;
     border-radius: 10px;
     border: 1px solid var(--border-soft);
     background: var(--surface-card);
-    font-size: 0.82rem;
+    font-size: 0.8rem;
     font-weight: 600;
     color: var(--ink-muted);
   }
@@ -1454,6 +1567,12 @@ body.zen-mode .tank-stage {
   }
 }
 
+@media (max-width: 559px) {
+  .topbar .btn-label {
+    display: none;
+  }
+}
+
 /* Custom Tank Controls & Plinth Variants */
 .slot-controls {
   display: flex;
@@ -1480,13 +1599,64 @@ body.zen-mode .tank-stage {
   background: linear-gradient(180deg, #425461, #26333d);
 }
 
-/* Intro Stage Selector */
+/* Intro Stage Selector & Species Search */
 .intro-stage-row {
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 8px;
   flex-wrap: wrap;
+}
+
+.auto-cycle-row {
+  padding: 9px 11px;
+  border-radius: var(--radius-md);
+  border: 1px solid var(--border-soft);
+  background: var(--surface-card);
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 10px;
+}
+
+.auto-cycle-row strong {
+  display: block;
+  font-size: 0.82rem;
+}
+
+.auto-cycle-row small {
+  display: block;
+  font-size: 0.7rem;
+  color: var(--ink-muted);
+  margin-top: 2px;
+}
+
+.species-search-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.search-input {
+  flex: 1;
+  min-width: 0;
+  height: 36px;
+  padding: 0 10px;
+  font-size: 0.8rem;
+}
+
+.compat-pill {
+  flex-shrink: 0;
+  white-space: nowrap;
+}
+
+.species-empty {
+  padding: 18px 12px;
+  border-radius: var(--radius-md);
+  border: 1px dashed var(--border-strong);
+  text-align: center;
+  font-size: 0.8rem;
+  color: var(--ink-muted);
 }
 
 /* Growth Roster in Ecology Monitor */
@@ -1585,5 +1755,49 @@ body.zen-mode .tank-stage {
   color: var(--theme-secondary);
   border-color: var(--theme-secondary-soft);
   background: var(--theme-secondary-soft);
+}
+
+/* Smart Care Assistant & Codex Filters */
+.smart-care-card {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.smart-care-row {
+  padding: 8px 10px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--border-soft);
+  background: var(--surface-card);
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  font-size: 0.76rem;
+  line-height: 1.35;
+}
+
+.smart-care-row.warn {
+  border-color: var(--theme-secondary-soft);
+  background: var(--theme-secondary-soft);
+}
+
+.smart-care-row span {
+  flex: 1;
+  min-width: 0;
+}
+
+.smart-care-ok {
+  padding: 9px 10px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--theme-primary-soft);
+  background: var(--theme-primary-soft);
+  color: var(--theme-primary);
+  font-size: 0.76rem;
+  font-weight: 500;
+}
+
+.codex-filters {
+  padding: 8px 16px 0;
 }
 

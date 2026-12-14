@@ -3,12 +3,13 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
-  <meta name="description" content="潮汐海缸是一款兼容电脑与手机的真实海水生态缸模拟小游戏。调节水温盐度造浪、刮藻换水、自由造景，观察16种海洋生物的自然共生、领地竞争与食物链演化。" />
-  <meta name="theme-color" id="metaThemeColor" content="#efeae0" />
+  <meta name="description" content="潮汐海缸是一款兼容电脑与手机的真实海水生态缸模拟小游戏。调节水温盐度造浪、自动昼夜节律、刮藻换水、自由造景，观察60种海洋生物的自然共生、领地竞争、多阶段成长与真实捕食演化。" />
+  <meta name="theme-color" id="metaThemeColor" content="#f1ede4" />
+  <meta name="mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="default" />
   <meta property="og:title" content="潮汐海缸 · Tidal Reef Aquarium" />
-  <meta property="og:description" content="真实海水生态缸模拟：调温控盐、造景养水，看海洋生物共生、清洁站、领地博弈与群落演化。" />
+  <meta property="og:description" content="真实海水生态缸模拟：调温控盐、自动昼夜光循环、智能水族管家、造景养水，看60种海洋生物共生、清洁站、领地博弈、五阶段成长与群落演化。" />
   <meta property="og:type" content="website" />
   <link rel="icon" href="favicon.svg" type="image/svg+xml" />
   <link rel="manifest" href="manifest.webmanifest" />
@@ -37,12 +38,12 @@
 
       <div class="topbar-actions">
         <button id="btnSpeed" class="chip-btn" type="button" title="切换生态模拟流速 (快捷键 Space 暂停)">⏱️ <span id="speedLabel">1×</span></button>
-        <button id="btnRoomTheme" class="chip-btn" type="button" title="切换晴海白昼/深海夜潜主题 (快捷键 L)">🌙 深海夜潜</button>
-        <button id="btnPhoto" class="chip-btn" type="button" title="生成海缸明信片留影 (快捷键 P)">📷 留影</button>
+        <button id="btnRoomTheme" class="chip-btn" type="button" title="切换晴海白昼/深海夜潜主题 (快捷键 L)">🌙 <span class="btn-label">深海夜潜</span></button>
+        <button id="btnPhoto" class="chip-btn" type="button" title="生成海缸明信片留影 (快捷键 P)">📷 <span class="btn-label">留影</span></button>
         <button id="btnSound" class="chip-btn" type="button" aria-pressed="true" title="开关水声与交互音效 (快捷键 M)">🔊</button>
-        <button id="btnCodex" class="chip-btn" type="button" title="海洋生物图鉴与生态徽章 (快捷键 C)">📖 <span id="codexCount">0</span>/22</button>
+        <button id="btnCodex" class="chip-btn" type="button" title="海洋生物图鉴与生态徽章 (快捷键 C)">📖 <span id="codexCount">0</span>/<span id="codexTotal">60</span></button>
         <button id="btnSettings" class="chip-btn" type="button" title="音效、存档导入导出与帮助">⚙️</button>
-        <button id="btnZen" class="chip-btn primary-chip" type="button" title="隐藏界面纯粹观缸 (快捷键 Z)">✨ 观赏</button>
+        <button id="btnZen" class="chip-btn primary-chip" type="button" title="隐藏界面纯粹观缸 (快捷键 Z)">✨ <span class="btn-label">观赏</span></button>
       </div>
     </header>
 
@@ -58,47 +59,6 @@
               <button id="btnToolDone" class="mini-btn" type="button">完成</button>
             </div>
 
-            <div id="creatureInspector" class="inspector-card hidden" role="region" aria-label="生物个体详情">
-              <div class="insp-head">
-                <div>
-                  <strong id="inspName">公子小丑鱼</strong>
-                  <span id="inspSpecies" class="insp-sub">Amphiprion ocellaris</span>
-                </div>
-                <button id="btnInspClose" class="icon-close" type="button" aria-label="关闭生物详情">✕</button>
-              </div>
-              <div class="insp-badges" id="inspBadges"></div>
-              <div class="insp-bars">
-                <div class="bar-row">
-                  <span>成长</span>
-                  <div class="meter"><i id="inspGrowthBar" class="bar-secondary" style="width: 35%"></i></div>
-                  <em id="inspGrowthVal">35%</em>
-                </div>
-                <div class="bar-row">
-                  <span>饱食</span>
-                  <div class="meter"><i id="inspHungerBar" style="width: 80%"></i></div>
-                  <em id="inspHungerVal">80%</em>
-                </div>
-                <div class="bar-row">
-                  <span>舒适</span>
-                  <div class="meter"><i id="inspComfortBar" style="width: 90%"></i></div>
-                  <em id="inspComfortVal">90%</em>
-                </div>
-                <div class="bar-row">
-                  <span>健康</span>
-                  <div class="meter"><i id="inspHealthBar" style="width: 96%"></i></div>
-                  <em id="inspHealthVal">96%</em>
-                </div>
-              </div>
-              <p class="insp-note" id="inspNote">正在海葵触须间巡游</p>
-              <div class="insp-actions">
-                <button id="btnInspNurture" class="mini-btn accent" type="button">🧪 营养长大</button>
-                <button id="btnInspFeed" class="mini-btn" type="button">🪱 喂食</button>
-                <button id="btnInspRename" class="mini-btn" type="button">✏️ 命名</button>
-                <button id="btnInspMove" class="mini-btn" type="button">🔀 移缸</button>
-                <button id="btnInspRelease" class="mini-btn danger" type="button">🌊 放归</button>
-              </div>
-            </div>
-
             <div id="hardscapeInspector" class="floating-banner inspector-bar hidden" role="region" aria-label="造景详情">
               <span id="hardscapeInspText">多孔活石 · 庇护 +2</span>
               <div class="banner-actions">
@@ -112,6 +72,48 @@
             <button id="btnExitZen" class="exit-zen hidden" type="button">退出纯粹观赏 (Esc)</button>
           </div>
           <div class="tank-plinth" id="tankPlinth" aria-hidden="true"></div>
+
+          <div id="creatureInspector" class="inspector-card hidden" role="region" aria-label="生物个体详情">
+            <div class="insp-head">
+              <div>
+                <strong id="inspName">公子小丑鱼</strong>
+                <span id="inspSpecies" class="insp-sub">Amphiprion ocellaris</span>
+              </div>
+              <button id="btnInspClose" class="icon-close" type="button" aria-label="关闭生物详情">✕</button>
+            </div>
+            <div class="insp-badges" id="inspBadges"></div>
+            <div class="insp-bars">
+              <div class="bar-row">
+                <span>成长</span>
+                <div class="meter"><i id="inspGrowthBar" class="bar-secondary" style="width: 35%"></i></div>
+                <em id="inspGrowthVal">35%</em>
+              </div>
+              <div class="bar-row">
+                <span>饱食</span>
+                <div class="meter"><i id="inspHungerBar" style="width: 80%"></i></div>
+                <em id="inspHungerVal">80%</em>
+              </div>
+              <div class="bar-row">
+                <span>舒适</span>
+                <div class="meter"><i id="inspComfortBar" style="width: 90%"></i></div>
+                <em id="inspComfortVal">90%</em>
+              </div>
+              <div class="bar-row">
+                <span>健康</span>
+                <div class="meter"><i id="inspHealthBar" style="width: 96%"></i></div>
+                <em id="inspHealthVal">96%</em>
+              </div>
+            </div>
+            <p class="insp-growth-meta" id="inspGrowthMeta">平稳成长中</p>
+            <p class="insp-note" id="inspNote">正在海葵触须间巡游</p>
+            <div class="insp-actions">
+              <button id="btnInspNurture" class="mini-btn accent" type="button">🧪 营养长大</button>
+              <button id="btnInspFeed" class="mini-btn" type="button">🪱 喂食</button>
+              <button id="btnInspRename" class="mini-btn" type="button">✏️ 命名</button>
+              <button id="btnInspMove" class="mini-btn" type="button">🔀 移缸</button>
+              <button id="btnInspRelease" class="mini-btn danger" type="button">🌊 放归</button>
+            </div>
+          </div>
         </div>
 
         <!-- Compact Water Telemetry Strip -->
@@ -245,6 +247,13 @@
               <div class="panel-head">
                 <h2>光照、温控与造浪</h2>
               </div>
+              <div class="auto-cycle-row">
+                <div>
+                  <strong>🌅 自动昼夜节律</strong>
+                  <small>每 75 秒平滑轮换日光 → 黄昏 → 月夜 → 珊瑚蓝光</small>
+                </div>
+                <button id="btnAutoCycle" class="toggle-pill" type="button">已关闭</button>
+              </div>
               <div class="seg-label">光谱模式</div>
               <div class="chip-row" id="lightSelector">
                 <button id="lightDay" class="seg-btn active" type="button" data-light="day">☀️ 日光</button>
@@ -287,6 +296,10 @@
                   <button id="introStageAdult" class="seg-btn" type="button" data-stage="adult">🐠 成年引入</button>
                 </div>
               </div>
+              <div class="species-search-row">
+                <input id="inputSpeciesSearch" class="text-input search-input" type="search" placeholder="🔍 搜索生物名、习性或标签…" aria-label="搜索海洋生物" />
+                <button id="btnFilterCompat" class="seg-btn compat-pill" type="button" title="仅显示适宜当前恒温棒设定水温的生物">🌡️ 适温</button>
+              </div>
               <div class="chip-row filter-row" id="guildFilters">
                 <button id="filterAll" class="seg-btn active" type="button" data-guild="all">全部</button>
                 <button id="filterSessile" class="seg-btn" type="button" data-guild="sessile">固着宿主</button>
@@ -326,6 +339,14 @@
 
           <!-- PANE 4: ECOLOGY MONITOR & GROWTH ROSTER -->
           <section class="tab-pane" id="paneEcology" data-pane="ecology">
+            <div class="panel-group">
+              <div class="panel-head">
+                <h2>🩺 智能水族管家</h2>
+                <span class="panel-hint" id="smartCareSummary">生态扫描中…</span>
+              </div>
+              <div class="smart-care-card" id="smartCareBox"></div>
+            </div>
+
             <div class="panel-group">
               <div class="panel-head">
                 <h2>缸内生物成长档案</h2>
@@ -425,10 +446,40 @@
         <button id="btnCloseCodex" class="icon-close" type="button" aria-label="关闭图鉴">✕</button>
       </div>
       <div class="modal-tabs">
-        <button id="codexTabSpecies" class="seg-btn active" type="button">海洋生物 (<span id="codexSpeciesProgress">0/22</span>)</button>
-        <button id="codexTabBadges" class="seg-btn" type="button">生态徽章 (<span id="codexBadgeProgress">0/10</span>)</button>
+        <button id="codexTabSpecies" class="seg-btn active" type="button">海洋生物 (<span id="codexSpeciesProgress">0/60</span>)</button>
+        <button id="codexTabBadges" class="seg-btn" type="button">生态徽章 (<span id="codexBadgeProgress">0/22</span>)</button>
+      </div>
+      <div class="chip-row codex-filters" id="codexFilters">
+        <button class="seg-btn active" type="button" data-cfilter="all">全部</button>
+        <button class="seg-btn" type="button" data-cfilter="unlocked">已解锁</button>
+        <button class="seg-btn" type="button" data-cfilter="sessile">固着</button>
+        <button class="seg-btn" type="button" data-cfilter="community">群落</button>
+        <button class="seg-btn" type="button" data-cfilter="territorial">领地</button>
+        <button class="seg-btn" type="button" data-cfilter="predator">掠食</button>
       </div>
       <div class="modal-body" id="codexBody"></div>
+    </div>
+  </div>
+
+  <!-- UNIVERSAL IN-APP DIALOG MODAL (replaces native confirm/prompt for mobile PWA reliability) -->
+  <div class="modal-backdrop hidden" id="dialogModal" role="dialog" aria-modal="true" aria-labelledby="dialogTitle">
+    <div class="modal-sheet dialog-sheet">
+      <div class="modal-head">
+        <div>
+          <h2 id="dialogTitle">确认操作</h2>
+          <p class="modal-sub" id="dialogMessage"></p>
+        </div>
+        <button id="btnDialogClose" class="icon-close" type="button" aria-label="关闭弹窗">✕</button>
+      </div>
+      <div class="modal-body save-body">
+        <div class="form-field hidden" id="dialogInputWrap">
+          <input id="dialogInput" class="text-input" type="text" maxlength="16" placeholder="请输入名称" />
+        </div>
+        <div class="modal-footer-actions">
+          <button id="btnDialogCancel" class="chip-btn" type="button">取消</button>
+          <button id="btnDialogConfirm" class="chip-btn primary-chip" type="button">确定</button>
+        </div>
+      </div>
     </div>
   </div>
 

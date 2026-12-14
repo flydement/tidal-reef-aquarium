@@ -32,6 +32,7 @@
       ph: 8.2,
       skimmerOn: true,
       skimmerLoad: templateId === 'coral_reef' ? 12 : 4,
+      autoLightCycle: false,
       harmony: 95,
       simTime: 0,
       hardscapes: [],
@@ -122,6 +123,7 @@
         t.id = t.id || E.uid('tank');
         t.maxCreatures = t.maxCreatures || 20;
         t.plinth = t.plinth || 'walnut';
+        t.autoLightCycle = !!t.autoLightCycle;
         t.hardscapes = t.hardscapes || [];
         t.creatures = t.creatures || [];
         t.foods = t.foods || [];
@@ -135,6 +137,7 @@
     }
 
     load() {
+      this.lastOfflineSummary = null;
       try {
         const raw = global.localStorage.getItem(STORAGE_KEY) || global.localStorage.getItem('tidal_reef_aquarium_v1');
         if (!raw) return;
@@ -143,15 +146,20 @@
         this.state = Object.assign(this._createDefaultState(), parsed);
         this._normalizeTanks();
 
-        // Gentle offline catch-up (capped at 90s equivalent)
-        const elapsedSec = Math.min(90, Math.max(0, (Date.now() - (this.state.lastSavedAt || Date.now())) / 1000));
-        if (elapsedSec > 4) {
+        // Gentle offline catch-up (capped at 180s equivalent)
+        const rawElapsed = Math.max(0, (Date.now() - (this.state.lastSavedAt || Date.now())) / 1000);
+        const elapsedSec = Math.min(180, rawElapsed);
+        if (elapsedSec > 5) {
           const tank = this.getActiveTank();
-          const steps = Math.min(18, Math.floor(elapsedSec / 5));
+          const steps = Math.min(24, Math.floor(elapsedSec / 5));
           for (let i = 0; i < steps; i++) {
             tank.simTime += 5;
             E.stepWaterChemistry(tank, 5, null);
             E.stepCreatures(tank, 5, null);
+          }
+          if (rawElapsed >= 30) {
+            const mins = Math.max(1, Math.round(rawElapsed / 60));
+            this.lastOfflineSummary = `欢迎回来！离线 ${mins} 分钟期间，海缸生态持续平稳呼吸与成长`;
           }
         }
       } catch (e) {
@@ -211,6 +219,13 @@
     unlockCodex(speciesId) {
       if (!this.state.codex[speciesId]) {
         this.state.codex[speciesId] = true;
+        const count = Object.keys(this.state.codex).length;
+        if (count >= 24) {
+          this.unlockBadge('b_master_keeper');
+        }
+        if (count >= 40) {
+          this.unlockBadge('b_ocean_curator');
+        }
         return true;
       }
       return false;
