@@ -1359,6 +1359,13 @@ body.zen-mode .tank-stage {
   margin: 0 auto;
 }
 
+.slot-controls {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
 /* Mobile App-Shell Ergonomics (< 960px) — Zero Page Scroll, Zero Height Jump, Zero Clipping */
 @media (max-width: 959px) {
   html, body {
@@ -1433,7 +1440,7 @@ body.zen-mode .tank-stage {
 
   .chip-btn {
     height: 30px;
-    padding: 0 7px;
+    padding: 0 5px;
     font-size: 0.72rem;
     gap: 3px;
     flex-shrink: 0;
@@ -1442,6 +1449,7 @@ body.zen-mode .tank-stage {
   .studio-layout {
     display: flex;
     flex-direction: column;
+    align-items: stretch;
     flex: 1 1 0;
     min-height: 0;
     gap: 0;
@@ -1668,6 +1676,7 @@ body.zen-mode .tank-stage {
 
   .tank-toast {
     top: 42px;
+    width: max-content;
     font-size: 0.75rem;
     padding: 6px 12px;
     max-width: calc(100% - 16px);
@@ -1725,6 +1734,12 @@ body.zen-mode .tank-stage {
   }
 }
 
+@media (max-width: 374px) {
+  .brand-text {
+    display: none;
+  }
+}
+
 /* Short-Height Mobile Screens (e.g. iPhone SE 667px) — Extra Space for Drawer */
 @media (max-width: 959px) and (max-height: 700px) {
   .tank-stage {
@@ -1751,7 +1766,7 @@ body.zen-mode .tank-stage {
   }
 
   .tank-stage {
-    height: calc(100svh - 134px);
+    height: calc(100svh - 150px);
     min-height: 135px;
   }
 
@@ -1776,13 +1791,6 @@ body.zen-mode .tank-stage {
 }
 
 /* Custom Tank Controls & Plinth Variants */
-.slot-controls {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  flex-wrap: wrap;
-}
-
 .slot-action {
   border-style: dashed;
   color: var(--theme-primary);

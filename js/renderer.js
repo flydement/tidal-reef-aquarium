@@ -270,6 +270,72 @@
       ctx.restore();
     }
 
+    // Keep one distant landscape. Its seeded shapes remain stable across tank switches
+    // and photos, without consuming random numbers from the simulation.
+    _getBackdrop(biotope) {
+      if (this._backdrop && this._backdropId === biotope) return this._backdrop;
+      const canvas = this._backdrop || document.createElement('canvas');
+      const W = canvas.width = D.LOGICAL_WIDTH;
+      const floor = D.SAND_TOP_Y;
+      canvas.height = floor + 16;
+      const ctx = canvas.getContext('2d');
+      let seed = 731;
+      const random = () => (seed = seed * 16807 % 2147483647) / 2147483647;
+      const kelp = biotope === 'kelp_forest';
+      const abyss = biotope === 'deep_abyss';
+      const pool = biotope === 'rockpool';
+
+      function branch(x, y, angle, size, depth) {
+        const endX = x + Math.sin(angle) * size;
+        const endY = y - Math.cos(angle) * size;
+        ctx.lineWidth = size * 0.22;
+        ctx.beginPath();
+        ctx.moveTo(x, y);
+        ctx.lineTo(endX, endY);
+        ctx.stroke();
+        if (!depth) return;
+        for (const side of [-1, 1]) {
+          branch(endX, endY, angle * 0.78 + side * (0.2 + random() * 0.6),
+            size * (0.6 + random() * 0.26), depth - 1);
+        }
+      }
+
+      function frond(x, y, height) {
+        const lean = random() * 60 - 30;
+        ctx.beginPath();
+        ctx.moveTo(x - 6, y);
+        ctx.bezierCurveTo(x - 45, y - height * 0.45, x + 36, y - height * 0.65, x + lean, y - height);
+        ctx.bezierCurveTo(x + 59, y - height * 0.65, x - 22, y - height * 0.45, x + 6, y);
+        ctx.fill();
+      }
+
+      ctx.lineCap = 'round';
+      for (let layer = 0; layer < 3; layer++) {
+        const color = ['#0b4762', '#08334e', '#05243b'][layer];
+        ctx.fillStyle = ctx.strokeStyle = color;
+        const ridge = new Path2D();
+        ridge.moveTo(0, floor + 16);
+        for (let x = 0; x <= W; x += 8) {
+          const edge = Math.pow(Math.abs(2 * x / W - 1), 3);
+          const relief = edge * (abyss ? 245 : pool ? 85 : 145)
+            + 18 * Math.sin(x / 50 + layer * 3) + 9 * Math.cos(x / 15) + random() * 12;
+          const y = floor - (2 - layer) * 42 - relief;
+          ridge.lineTo(x, y);
+          if (x % 32 || random() < 0.28) continue;
+          if (kelp || pool) {
+            frond(x, y + 10, (pool ? 25 : 95) * (0.45 + edge * 2 + random()));
+          } else if (!abyss) {
+            branch(x, y + 8, random() - 0.5, 9 + random() * 13 + edge * 20, 5);
+          }
+        }
+        ridge.lineTo(W, floor + 16);
+        ctx.fill(ridge);
+      }
+      this._backdropId = biotope;
+      this._backdrop = canvas;
+      return canvas;
+    }
+
     _renderScene(ctx, tank, selection) {
       const W = D.LOGICAL_WIDTH;
       const H = D.LOGICAL_HEIGHT;
@@ -303,15 +369,28 @@
       ctx.save();
       ctx.clip();
 
+      if (light.id !== 'off') {
+        ctx.save();
+        ctx.globalAlpha = light.id === 'day' ? 0.78 : light.id === 'moonlight' ? 0.22 : 0.45;
+        ctx.drawImage(this._getBackdrop(tank.biotope), 0, 0);
+        ctx.restore();
+      }
+
       // 3. Volumetric Caustic Light Rays (adaptive count for smoother mobile frames)
       if (light.id !== 'off') {
         ctx.save();
         ctx.globalCompositeOperation = 'screen';
+        const glow = ctx.createRadialGradient(W * 0.43, surfaceY, 0, W * 0.43, surfaceY, W * 0.55);
+        const tint = light.id === 'sunset' ? '255, 161, 89' : tank.biotope === 'kelp_forest' ? '108, 210, 124' : '44, 224, 215';
+        glow.addColorStop(0, `rgba(${tint}, ${light.id === 'moonlight' ? 0.09 : 0.43})`);
+        glow.addColorStop(1, `rgba(${tint}, 0)`);
+        ctx.fillStyle = glow;
+        ctx.fillRect(0, surfaceY - 12, W, H);
         const rayCount = this._cssW < 640 ? 4 : 6;
         const rayStep = (W - 170) / Math.max(1, rayCount - 1);
         for (let i = 0; i < rayCount; i++) {
           const rx = 85 + i * rayStep + Math.sin(t * 0.45 + i * 1.3) * 28;
-          const rw = 48 + (i % 3) * 22;
+          const rw = 22 + (i % 3) * 27 + 10 * Math.cos(t * 0.6 + i);
           const rayGrad = ctx.createLinearGradient(rx, surfaceY, rx + 95, D.SAND_TOP_Y);
           const alpha = light.id === 'day' ? 0.11 : light.id === 'sunset' ? 0.13 : light.id === 'actinic' ? 0.12 : 0.05;
           rayGrad.addColorStop(0, light.id === 'sunset' ? `rgba(255, 200, 145, ${alpha})` : `rgba(170, 238, 255, ${alpha})`);
@@ -326,6 +405,20 @@
           ctx.fill();
         }
         ctx.restore();
+      }
+
+      // Ripples just under the surface follow the same wave nodes as the outline.
+      if (light.id !== 'off') {
+        ctx.strokeStyle = 'rgba(211, 254, 255, 0.28)';
+        ctx.lineWidth = 1.4;
+        ctx.beginPath();
+        for (let i = 0; i < this.waveN; i++) {
+          const x = i * W / (this.waveN - 1) + 9 * Math.sin(t + i);
+          const y = surfaceY + this.waveY[i] + 7 + 5 * Math.sin(i * 9 + t);
+          ctx.moveTo(x, y);
+          ctx.lineTo(x + 12 + 9 * Math.sin(i * 3 + t), y + 0.8);
+        }
+        ctx.stroke();
       }
 
       // 4. Water Surface Meniscus Highlight

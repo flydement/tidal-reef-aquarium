@@ -135,7 +135,14 @@
     });
     const drawerScroll = document.querySelector('.drawer-scroll');
     if (drawerScroll) drawerScroll.scrollTop = 0;
-    if (tabName === 'ecology') {
+    renderActivePane();
+  }
+
+  function renderActivePane() {
+    const tabName = ui.activeTab;
+    if (tabName === 'scenery') {
+      renderSceneryPane();
+    } else if (tabName === 'ecology') {
       renderEcologyPane(true);
     } else if (tabName === 'species') {
       renderSpeciesCatalog();
@@ -676,9 +683,7 @@
     renderSlotTabs();
     renderFoodSelector();
     syncTelemetryAndControls();
-    renderSpeciesCatalog();
-    renderSceneryPane();
-    renderEcologyPane(true);
+    renderActivePane();
   }
 
   function updateCreatureInspector(c) {
