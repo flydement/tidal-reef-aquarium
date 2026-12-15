@@ -149,7 +149,7 @@
         // Gentle offline catch-up (capped at 180s equivalent)
         const rawElapsed = Math.max(0, (Date.now() - (this.state.lastSavedAt || Date.now())) / 1000);
         const elapsedSec = Math.min(180, rawElapsed);
-        if (elapsedSec > 5) {
+        if (this.state.speed !== 0 && elapsedSec > 5) {
           const tank = this.getActiveTank();
           const steps = Math.min(24, Math.floor(elapsedSec / 5));
           for (let i = 0; i < steps; i++) {

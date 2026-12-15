@@ -275,7 +275,8 @@
     _getBackdrop(biotope) {
       if (this._backdrop && this._backdropId === biotope) return this._backdrop;
       const canvas = this._backdrop || document.createElement('canvas');
-      const W = canvas.width = D.LOGICAL_WIDTH;
+      const W = D.LOGICAL_WIDTH;
+      canvas.width = W;
       const floor = D.SAND_TOP_Y;
       canvas.height = floor + 16;
       const ctx = canvas.getContext('2d');
@@ -288,14 +289,14 @@
       function branch(x, y, angle, size, depth) {
         const endX = x + Math.sin(angle) * size;
         const endY = y - Math.cos(angle) * size;
-        ctx.lineWidth = size * 0.22;
+        ctx.lineWidth = Math.max(3, size * 0.32);
         ctx.beginPath();
         ctx.moveTo(x, y);
         ctx.lineTo(endX, endY);
         ctx.stroke();
         if (!depth) return;
         for (const side of [-1, 1]) {
-          branch(endX, endY, angle * 0.78 + side * (0.2 + random() * 0.6),
+          branch(endX, endY, angle * 0.64 + side * (0.2 + random() * 0.6),
             size * (0.6 + random() * 0.26), depth - 1);
         }
       }
@@ -324,8 +325,14 @@
           if (x % 32 || random() < 0.28) continue;
           if (kelp || pool) {
             frond(x, y + 10, (pool ? 25 : 95) * (0.45 + edge * 2 + random()));
+          } else if (!abyss && x % 96 === 0) {
+            for (let n = 0; n < 5; n++) {
+              ctx.beginPath();
+              ctx.ellipse(x + (n % 2 ? 9 : -9), y - n * 8, 26 - n * 3, 6, n % 2 ? -0.22 : 0.22, 0, Math.PI * 2);
+              ctx.fill();
+            }
           } else if (!abyss) {
-            branch(x, y + 8, random() - 0.5, 9 + random() * 13 + edge * 20, 5);
+            branch(x, y + 8, random() - 0.5, 9 + random() * 13 + edge * 17, 4);
           }
         }
         ridge.lineTo(W, floor + 16);

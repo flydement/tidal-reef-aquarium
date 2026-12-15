@@ -67,7 +67,7 @@
 
   function showConfirmDialog(title, message, confirmLabel, cancelLabel) {
     return new Promise((resolve) => {
-      if (_dialogResolver) closeDialog(false);
+      if (_dialogResolver) closeDialog(null);
       _dialogResolver = resolve;
       $('dialogTitle').textContent = title || '确认操作';
       $('dialogMessage').textContent = message || '';
@@ -107,6 +107,16 @@
       spawnBurst: (x, y, color, count) => renderer && renderer.spawnBurst(x, y, color, count),
       onLightChange: () => syncTelemetryAndControls()
     };
+  }
+
+  function syncPlayback() {
+    const { speed, muted } = store.state;
+    if (speed > 0) store.state.resumeSpeed = speed;
+    $('speedLabel').textContent = speed === 0 ? '暂停' : speed + '×';
+    sound.setMuted(muted);
+    sound.setAmbient(store.state.ambientOn);
+    $('btnSound').textContent = muted ? '🔇' : '🔊';
+    $('btnSound').setAttribute('aria-pressed', String(!muted));
   }
 
   function applyRoomTheme() {
@@ -391,6 +401,7 @@
             '仅调环境'
           );
         }
+        if (replace === null) return;
         store.applyBiotopePreset(bio.id, replace);
         renderer._cachedSubId = null;
         sound.play('splash');
@@ -881,7 +892,7 @@
 
     // Universal Dialog Modal handlers
     $('btnDialogClose').addEventListener('click', () => {
-      closeDialog($('dialogInputWrap').classList.contains('hidden') ? false : null);
+      closeDialog(null);
     });
     $('btnDialogCancel').addEventListener('click', () => {
       closeDialog($('dialogInputWrap').classList.contains('hidden') ? false : null);
@@ -1156,15 +1167,13 @@
       const speeds = [1, 2, 4, 0];
       const next = speeds[(speeds.indexOf(store.state.speed) + 1) % speeds.length];
       store.state.speed = next;
-      $('speedLabel').textContent = next === 0 ? '暂停' : next + '×';
+      syncPlayback();
+      store.save();
     });
 
     $('btnSound').addEventListener('click', () => {
       store.state.muted = !store.state.muted;
-      sound.setMuted(store.state.muted);
-      const btn = $('btnSound');
-      btn.textContent = store.state.muted ? '🔇' : '🔊';
-      btn.setAttribute('aria-pressed', String(!store.state.muted));
+      syncPlayback();
       store.save();
     });
 
@@ -1353,6 +1362,7 @@
       reader.onload = () => {
         try {
           store.importJSON(String(reader.result));
+          syncPlayback();
           applyRoomTheme();
           renderer._cachedSubId = null;
           syncAllUI();
@@ -1405,7 +1415,7 @@
       modal.addEventListener('click', (e) => {
         if (e.target === modal) {
           if (modal.id === 'dialogModal') {
-            closeDialog($('dialogInputWrap').classList.contains('hidden') ? false : null);
+            closeDialog(null);
           } else {
             modal.classList.add('hidden');
           }
@@ -1573,10 +1583,15 @@
 
     // Keyboard shortcuts
     global.addEventListener('keydown', (e) => {
-      if (e.target && (e.target.tagName === 'INPUT' || e.target.tagName === 'TEXTAREA')) return;
+      if (e.ctrlKey || e.metaKey || e.altKey || e.isComposing) return;
+      if (e.key !== 'Escape' && document.querySelector('.modal-backdrop:not(.hidden)')) return;
+      if (e.key !== 'Escape' && e.target && (e.target.tagName === 'INPUT' || e.target.tagName === 'TEXTAREA')) return;
       if (e.code === 'Space') {
         e.preventDefault();
-        $('btnSpeed').click();
+        if (e.repeat) return;
+        store.state.speed = store.state.speed === 0 ? (store.state.resumeSpeed || 1) : 0;
+        syncPlayback();
+        store.save();
       } else if (e.key === '1') {
         setTool('observe');
       } else if (e.key === '2') {
@@ -1600,7 +1615,7 @@
         else $('btnZen').click();
       } else if (e.key === 'Escape') {
         if (_dialogResolver) {
-          closeDialog($('dialogInputWrap').classList.contains('hidden') ? false : null);
+          closeDialog(null);
           return;
         }
         document.body.classList.remove('zen-mode');
@@ -1699,6 +1714,7 @@
       }
     });
 
+    syncPlayback();
     applyRoomTheme();
     bindEvents();
     syncAllUI();
