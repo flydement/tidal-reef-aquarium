@@ -625,52 +625,81 @@
     }
   }
 
+  function setTextIfChanged(id, val) {
+    const el = $(id);
+    if (el && el.textContent !== val) el.textContent = val;
+  }
+
+  function setClassIfChanged(id, cls) {
+    const el = $(id);
+    if (el && el.className !== cls) el.className = cls;
+  }
+
   function syncTelemetryAndControls() {
     const tank = store.getActiveTank();
     const bio = D.getBiotope(tank.biotope);
 
-    $('biotopeSubtitle').textContent = `${bio.name} · ${tank.name}`;
-    $('codexCount').textContent = String(Object.keys(store.state.codex).length);
-    const totalEl = $('codexTotal');
-    if (totalEl) totalEl.textContent = String(D.SPECIES.length);
+    setTextIfChanged('biotopeSubtitle', `${bio.name} · ${tank.name}`);
+    setTextIfChanged('codexCount', String(Object.keys(store.state.codex).length));
+    setTextIfChanged('codexTotal', String(D.SPECIES.length));
 
     const plinth = $('tankPlinth');
-    if (plinth) {
-      plinth.setAttribute('data-plinth', tank.plinth || 'walnut');
+    const plinthVal = tank.plinth || 'walnut';
+    if (plinth && plinth.getAttribute('data-plinth') !== plinthVal) {
+      plinth.setAttribute('data-plinth', plinthVal);
     }
 
-    $('valWaterLevel').textContent = tank.waterLevel.toFixed(1) + '%';
-    $('teleWater').className = 'tele-item' + (tank.waterLevel < 90 ? ' warn' : '');
+    setTextIfChanged('valWaterLevel', tank.waterLevel.toFixed(1) + '%');
+    setClassIfChanged('teleWater', 'tele-item' + (tank.waterLevel < 90 ? ' warn' : ''));
 
-    $('valTemp').textContent = tank.temp.toFixed(1) + '°C';
-    $('valSalinity').textContent = tank.salinity.toFixed(3);
-    $('teleSalinity').className = 'tele-item' + (tank.salinity > 1.027 || tank.salinity < 1.021 ? ' warn' : '');
+    setTextIfChanged('valTemp', tank.temp.toFixed(1) + '°C');
+    setTextIfChanged('valSalinity', tank.salinity.toFixed(3));
+    setClassIfChanged('teleSalinity', 'tele-item' + (tank.salinity > 1.027 || tank.salinity < 1.021 ? ' warn' : ''));
 
-    $('valAmmonia').textContent = tank.ammonia.toFixed(2);
-    $('teleAmmonia').className = 'tele-item' + (tank.ammonia > 0.25 ? ' danger' : tank.ammonia > 0.1 ? ' warn' : '');
+    setTextIfChanged('valAmmonia', tank.ammonia.toFixed(2));
+    setClassIfChanged('teleAmmonia', 'tele-item' + (tank.ammonia > 0.25 ? ' danger' : tank.ammonia > 0.1 ? ' warn' : ''));
 
-    $('valNitrate').textContent = tank.nitrate.toFixed(1);
-    $('teleNitrate').className = 'tele-item' + (tank.nitrate > 35 ? ' danger' : tank.nitrate > 20 ? ' warn' : '');
+    setTextIfChanged('valNitrate', tank.nitrate.toFixed(1));
+    setClassIfChanged('teleNitrate', 'tele-item' + (tank.nitrate > 35 ? ' danger' : tank.nitrate > 20 ? ' warn' : ''));
 
-    $('valPh').textContent = tank.ph.toFixed(2);
-    $('valHarmony').textContent = String(tank.harmony);
+    setTextIfChanged('valPh', tank.ph.toFixed(2));
+    setTextIfChanged('valHarmony', String(tank.harmony));
 
     if (tank.ecologyLog && tank.ecologyLog.length > 0) {
-      $('liveTickerText').textContent = tank.ecologyLog[0].message;
+      setTextIfChanged('liveTickerText', tank.ecologyLog[0].message);
     }
 
-    $('skimmerCupBar').style.width = Math.round(tank.skimmerLoad) + '%';
-    $('skimmerCupText').textContent = Math.round(tank.skimmerLoad) + '%';
-    const skimBtn = $('btnSkimmerToggle');
-    skimBtn.classList.toggle('on', tank.skimmerOn);
-    skimBtn.textContent = tank.skimmerOn ? '运转中' : '已关闭';
+    // Update live Smart Care alert badge on Desktop & Mobile Ecology tabs
+    if (E.getSmartCareAdvice) {
+      const alertCount = E.getSmartCareAdvice(tank).actions.length;
+      ['mtabEcology', 'dtabEcology'].forEach((tabId) => {
+        const btn = $(tabId);
+        if (!btn) return;
+        btn.classList.toggle('has-alert', alertCount > 0);
+        if (alertCount > 0) btn.setAttribute('data-alert-count', String(alertCount));
+        else btn.removeAttribute('data-alert-count');
+      });
+    }
 
-    $('sliderTemp').value = tank.targetTemp;
-    $('labelTargetTemp').textContent = tank.targetTemp.toFixed(1) + '°C';
+    const skimPct = Math.round(tank.skimmerLoad) + '%';
+    const skimBar = $('skimmerCupBar');
+    if (skimBar && skimBar.style.width !== skimPct) skimBar.style.width = skimPct;
+    setTextIfChanged('skimmerCupText', skimPct);
+    const skimBtn = $('btnSkimmerToggle');
+    if (skimBtn) {
+      skimBtn.classList.toggle('on', tank.skimmerOn);
+      const skimTxt = tank.skimmerOn ? '运转中' : '已关闭';
+      if (skimBtn.textContent !== skimTxt) skimBtn.textContent = skimTxt;
+    }
+
+    const slider = $('sliderTemp');
+    if (slider && Number(slider.value) !== tank.targetTemp) slider.value = tank.targetTemp;
+    setTextIfChanged('labelTargetTemp', tank.targetTemp.toFixed(1) + '°C');
     const autoCycleBtn = $('btnAutoCycle');
     if (autoCycleBtn) {
       autoCycleBtn.classList.toggle('on', !!tank.autoLightCycle);
-      autoCycleBtn.textContent = tank.autoLightCycle ? '已开启' : '已关闭';
+      const acTxt = tank.autoLightCycle ? '已开启' : '已关闭';
+      if (autoCycleBtn.textContent !== acTxt) autoCycleBtn.textContent = acTxt;
     }
     document.querySelectorAll('#lightSelector .seg-btn').forEach(b => {
       b.classList.toggle('active', b.dataset.light === tank.light);
